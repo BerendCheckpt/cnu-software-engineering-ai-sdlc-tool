@@ -104,4 +104,13 @@ describe("the PR body", () => {
     expect(changelog.indexOf("generic-api-key")).toBeLessThan(changelog.indexOf("S1135"));
     expect(changelog).toContain("`deadbeef` ⚠");
   });
+
+  it("shows a Windows path in the location column with forward slashes, never doubled backslashes", () => {
+    const secret = { ...at("generic-api-key", "CRITICAL", "security", "gitleaks", 3), file: "src\\a.ts" };
+    const run = CleanupRun.start({ id: "r1", repository: "shop", workspace: "/w", branch: "cleanup/09-11-2026", baseBranch: "main",
+      baseline: { gates: [], findings: [secret] } });
+    const body = new CleanupReportWriter().report(run, []);
+    expect(body).toContain("| `src/a.ts:3` |");
+    expect(body).not.toContain("\\\\");
+  });
 });

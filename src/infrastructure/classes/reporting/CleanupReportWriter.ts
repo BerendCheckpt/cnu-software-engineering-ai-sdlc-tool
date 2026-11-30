@@ -12,8 +12,7 @@ import type { GateSnapshot } from "../../../domain/interfaces/cleanup/GateSnapsh
 import type { ICleanupReportWriter } from "../../../ports/interfaces/cleanup/ICleanupReportWriter.js";
 import type { DocReference } from "../../../ports/interfaces/docs/DocReference.js";
 import { findingLocation } from "../../../shared/helpers/findings/findingLocation.js";
-import { escapeTableCell } from "../../../shared/helpers/markdown/escapeTableCell.js";
-import { shortSha } from "../../../shared/helpers/text/shortSha.js";
+import { escapeTableCell } from "../../../shared/helpers/markdown/escapeTableCell.js";import { shortSha } from "../../../shared/helpers/text/shortSha.js";
 
 /** Fixed templates, so the plan and the PR body read the same every time and cost no model tokens. */
 export class CleanupReportWriter implements ICleanupReportWriter {
@@ -180,7 +179,8 @@ export class CleanupReportWriter implements ICleanupReportWriter {
   }
 
   private location(f: Finding): string {
-    return `\`${escapeTableCell(findingLocation(f))}\``;
+    // Show paths with `/` so no backslash ends up doubled in the code span; escapeTableCell then handles the pipes.
+    return `\`${escapeTableCell(findingLocation(f).replace(/\\/g, "/"))}\``;
   }
 
   private gateLines(gates: GateSnapshot[]): string[] {
