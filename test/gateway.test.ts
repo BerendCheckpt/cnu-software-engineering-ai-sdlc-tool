@@ -1,5 +1,5 @@
 import { cpSync } from "node:fs";
-import { createServer, type Server } from "node:http";
+import { createServer, request, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -7,6 +7,7 @@ import type { App } from "../src/adapters/types/composition/App.js";
 import { appPaths, createApp } from "../src/adapters/composition.js";
 import { FrontDoor } from "../src/adapters/classes/frontdoor/FrontDoor.js";
 import { ChatGateway } from "../src/adapters/classes/gateway/ChatGateway.js";
+import { upstreamTarget } from "../src/adapters/helpers/gateway/upstreamTarget.js";
 import { EvaluationResult } from "../src/domain/classes/evaluation/EvaluationResult.js";
 import { gitRepo, tempDir } from "./helpers.js";
 
@@ -123,7 +124,62 @@ describe("ChatGateway", () => {
     await fetch(`${gatewayUrl}/chat/other`, { method: "POST", body: "{}" });
     expect(received[0]?.url).toBe("/chat/other");
   });
+
+  it("refuses a request target that points at another host or climbs out of the path, and forwards nothing", async () => {
+    for (const target of ["http://evil.example/chat", "//evil.example/chat", "/../chat", "/chat/%2e%2e/admin"]) {
+      expect(await rawStatus(gatewayUrl, target)).toBe(400);
+    }
+    expect(received).toHaveLength(0);
+  });
 });
+
+describe("upstreamTarget", () => {
+  const upstream = new URL("http://127.0.0.1:8090");
+
+  it("keeps the configured origin and the request's path and query", () => {
+    expect(upstreamTarget(upstream, "/chat?stream=1").href).toBe("http://127.0.0.1:8090/chat?stream=1");
+    expect(upstreamTarget(upstream, "/chat/other").href).toBe("http://127.0.0.1:8090/chat/other");
+    expect(upstreamTarget(upstream, "/").href).toBe("http://127.0.0.1:8090/");
+    expect(upstreamTarget(new URL("https://agent.example:8443/base"), "/a%20b").href)
+      .toBe("https://agent.example:8443/a%20b");
+  });
+
+  it.each([
+    "http://evil.example/chat",
+    "https://evil.example",
+    "//evil.example/chat",
+    "/\\evil.example/chat",
+    "chat",
+    "/../etc/passwd",
+    "/chat/../../admin",
+    "/chat/./x",
+    "/chat/%2e%2e/admin",
+    "/chat/%2F%2Fevil.example",
+    "/chat/%5Cevil",
+    "/chat/%E0%A4%A",
+  ])("refuses %s", (target) => {
+    expect(() => upstreamTarget(upstream, target)).toThrow(/refused request target/);
+  });
+
+  it("cannot be steered to another host through the query or an encoded segment", () => {
+    expect(upstreamTarget(upstream, "/chat?next=http://evil.example").host).toBe("127.0.0.1:8090");
+    expect(upstreamTarget(upstream, "/chat/@evil.example").host).toBe("127.0.0.1:8090");
+    expect(upstreamTarget(upstream, "/chat/a%3Fb%23c").pathname).toBe("/chat/a%3Fb%23c");
+  });
+});
+
+/** Sends a request target as is; fetch would normalise it before it leaves. */
+function rawStatus(base: string, requestTarget: string): Promise<number> {
+  const { hostname, port } = new URL(base);
+  return new Promise((resolve, reject) => {
+    const req = request({ hostname, port, path: requestTarget, method: "GET" }, (res) => {
+      res.resume();
+      res.on("end", () => resolve(res.statusCode ?? 0));
+    });
+    req.on("error", reject);
+    req.end();
+  });
+}
 
 /** One accepted solution, through the real flow: propose, evaluate with a passing gate, a human accepts. */
 async function acceptOrdersSolutionDirectly(app: App): Promise<void> {
