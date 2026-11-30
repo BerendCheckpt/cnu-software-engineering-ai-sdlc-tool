@@ -13,6 +13,7 @@ import type { ICleanupReportWriter } from "../../../ports/interfaces/cleanup/ICl
 import type { DocReference } from "../../../ports/interfaces/docs/DocReference.js";
 import { findingLocation } from "../../../shared/helpers/findings/findingLocation.js";
 import { escapeTableCell } from "../../../shared/helpers/markdown/escapeTableCell.js";
+import { tableCellCode } from "../../../shared/helpers/markdown/tableCellCode.js";
 import { shortSha } from "../../../shared/helpers/text/shortSha.js";
 
 /** Fixed templates, so the plan and the PR body read the same every time and cost no model tokens. */
@@ -180,7 +181,7 @@ export class CleanupReportWriter implements ICleanupReportWriter {
   }
 
   private location(f: Finding): string {
-    return `\`${escapeTableCell(findingLocation(f))}\``;
+    return tableCellCode(findingLocation(f));
   }
 
   private gateLines(gates: GateSnapshot[]): string[] {
