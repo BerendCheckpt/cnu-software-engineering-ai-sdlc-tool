@@ -1,6 +1,7 @@
 import http, { type IncomingMessage, type ServerResponse } from "node:http";
 import https from "node:https";
 import { errorMessage } from "../../../shared/helpers/errors/errorMessage.js";
+import { upstreamTarget } from "../../helpers/gateway/upstreamTarget.js";
 import type { Route } from "../../types/gateway/Route.js";
 import type { FrontDoor } from "../frontdoor/FrontDoor.js";
 
@@ -87,7 +88,13 @@ export class ChatGateway {
 
   /** Streams the upstream response back byte for byte. The token is passed on and never logged. */
   private forward(req: IncomingMessage, res: ServerResponse, body: Buffer | undefined, route?: Route): Promise<void> {
-    const target = new URL(req.url ?? "/", this.upstream);
+    let target: URL;
+    try {
+      target = upstreamTarget(this.upstream, req.url ?? "/");
+    } catch (error) {
+      this.fail(res, 400, `gateway: ${errorMessage(error)}`);
+      return Promise.resolve();
+    }
     const headers = { ...req.headers, host: target.host };
     if (body) headers["content-length"] = String(body.length);
     if (route) this.log(`[gateway] route=${route} ${req.method} ${target.pathname}`);
