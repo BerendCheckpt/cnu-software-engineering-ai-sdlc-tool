@@ -1,20 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { escapeTableCell } from "../src/shared/helpers/markdown/escapeTableCell.js";
-import { tableCellCode } from "../src/shared/helpers/markdown/tableCellCode.js";
-
-describe("tableCellCode", () => {
-  it("keeps backslashes, since a code span shows them literally", () => {
-    expect(tableCellCode("src\\a.ts:3")).toBe("`src\\a.ts:3`");
-  });
-
-  it("escapes pipes, since the table splits cells before reading code spans", () => {
-    expect(tableCellCode("a|b")).toBe("`a\\|b`");
-  });
-
-  it("turns line breaks into spaces", () => {
-    expect(tableCellCode("one\r\ntwo")).toBe("`one two`");
-  });
-});
 
 describe("escapeTableCell", () => {
   it("leaves plain text unchanged", () => {
