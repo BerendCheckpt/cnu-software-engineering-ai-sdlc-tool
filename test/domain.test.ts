@@ -16,6 +16,22 @@ describe("TextNormalizer", () => {
   it("keeps language names such as c# and .net intact", () => {
     expect(normalizer.terms("Upgrade C# code to .NET 10")).toEqual(["upgrade", "c#", "code", "net", "10"]);
   });
+
+  it("trims leading and trailing dots but keeps inner dots", () => {
+    expect(normalizer.terms("...asp.net... v1.2.3. ..")).toEqual(["asp.net", "v1.2.3"]);
+  });
+
+  it("keeps c++ and drops tokens that are only dots", () => {
+    expect(normalizer.terms("Use C++ ... and .")).toEqual(["use", "c++"]);
+  });
+
+  it("handles a long run of dots in linear time", () => {
+    const adversarial = ".".repeat(200_000) + "a" + ".".repeat(200_000) + "!";
+    const started = performance.now();
+    expect(normalizer.terms(adversarial)).toEqual([]);
+    expect(normalizer.terms("x" + ".".repeat(200_000) + "y")).toEqual(["x" + ".".repeat(200_000) + "y"]);
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
 });
 
 describe("Solution", () => {
