@@ -4,5 +4,5 @@ import { hostOf } from "./hostOf.js";
 export function gitHubRepository(remote: string): string | undefined {
   if (hostOf(remote) !== "github.com") return undefined;
   const match = /github\.com[:/]([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/.exec(remote);
-  return match ? `${match[1]}/${match[2]}` : undefined;
+  return match ? `${String(match[1])}/${String(match[2])}` : undefined;
 }

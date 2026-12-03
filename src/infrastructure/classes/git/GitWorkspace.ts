@@ -96,7 +96,7 @@ export class GitWorkspace implements IGitWorkspace {
 
   private async git(cwd: string, ...args: string[]): Promise<string> {
     const result = await this.runner.run("git", args, cwd);
-    if (result.exitCode !== 0) throw new Error(`git ${args[0]} failed: ${result.stderr.trim()}`);
+    if (result.exitCode !== 0) throw new Error(`git ${String(args[0])} failed: ${result.stderr.trim()}`);
     return result.stdout.trim();
   }
 }

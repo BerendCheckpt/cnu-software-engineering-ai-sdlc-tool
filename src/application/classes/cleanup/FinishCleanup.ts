@@ -73,15 +73,15 @@ export class FinishCleanup {
     const batches = this.store.batches(run.id);
     const unfinished = batches.filter((b) => !b.isFinished);
     if (unfinished.length) {
-      throw new DomainError(`Batches ${unfinished.map((b) => `${b.number} (${b.status})`).join(", ")} are not finished.`);
+      throw new DomainError(`Batches ${unfinished.map((b) => `${String(b.number)} (${b.status})`).join(", ")} are not finished.`);
     }
     // Every blocking issue is either fixed, or the engineer escalated its batch and it has an issue.
     const escalated = new Set(batches.filter((b) => b.status === "escalated").flatMap((b) => b.findings.map(findingKey)));
     const open = run.reference.findings
       .filter((f) => isSonar(f) && isRequired(f, run.level) && !escalated.has(findingKey(f)));
     if (open.length) {
-      throw new DomainError(`${open.length} SonarQube issues at level ${run.level} are still open and not escalated: ` +
-        `${open.slice(0, 5).map((f) => `${f.rule} ${findingLocation(f)}`).join(", ")}` +
+      throw new DomainError(`${String(open.length)} SonarQube issues at level ${run.level} are still open and not escalated: ` +
+        open.slice(0, 5).map((f) => `${f.rule} ${findingLocation(f)}`).join(", ") +
         `${open.length > 5 ? ", …" : ""}. Add their category to config/cleanup.yaml and analyze again, or fix them.`);
     }
     if (!batches.some((b) => b.commitSha)) throw new DomainError("No batch was committed, so there is nothing to push.");
@@ -97,7 +97,7 @@ export class FinishCleanup {
     // Findings below the run's level stay in its SonarQube project, which the PR points to.
     const left = run.leftForLater.length;
     const note = left
-      ? `Kept the SonarQube project${gates.sonarProject ? ` ${gates.sonarProject}` : ""}: ${left} findings below level ${run.level} are left in it.`
+      ? `Kept the SonarQube project${gates.sonarProject ? ` ${gates.sonarProject}` : ""}: ${String(left)} findings below level ${run.level} are left in it.`
       : await gates.release();
     run.moveTo("ready");
     this.store.saveRun(run);

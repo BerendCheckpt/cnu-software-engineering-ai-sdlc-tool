@@ -40,6 +40,8 @@ const QUESTION_ID = /\b([QA])(\d+)\b/i;
  * `QUESTIONS.md`, and that aisdlc writes in its own plans. The table is authoritative for status.
  */
 export class QuestionIndex {
+  private constructor(private readonly questions: OpenQuestion[]) {}
+
   /** Reads the first index table. Older Shiva formats name the status column `Blocking`; both are read. */
   static parse(markdown: string): QuestionIndexResult {
     const lines = markdown.split(/\r?\n/);
@@ -52,9 +54,10 @@ export class QuestionIndex {
       const [idCell = "", statusCell = "", ...rest] = cells(line);
       const id = QUESTION_ID.exec(idCell);
       if (!id) return { kind: "unrecognised", reason: `row without a question id: ${line.trim()}` };
+      const [, letter = "", digits = ""] = id;
       const { status, mapped } = statusOf(statusCell);
       questions.push({
-        id: `${id[1]!.toUpperCase()}${id[2]}`,
+        id: `${letter.toUpperCase()}${digits}`,
         status,
         topic: rest.join(" | ").trim(),
         ...(mapped ? { rawStatus: statusCell } : {}),
@@ -65,19 +68,28 @@ export class QuestionIndex {
 
   /** The same table, so one parser reads both Shiva's questions and aisdlc's. */
   static render(questions: OpenQuestion[]): string[] {
+    return new QuestionIndex(questions).rows();
+  }
+
+  /** Questions that stop a migration until a human answers them. */
+  static open(questions: OpenQuestion[]): OpenQuestion[] {
+    return new QuestionIndex(questions).openQuestions();
+  }
+
+  private rows(): string[] {
     return [
       "| # | Status | Topic |",
       "|---|---|---|",
-      ...questions.map((q) => {
-        const s = STATUS_WORDS.find((w) => w.status === q.status)!;
+      ...this.questions.map((q) => {
+        const s = STATUS_WORDS.find((w) => w.status === q.status);
+        if (!s) throw new Error(`No status word for question status ${q.status}.`);
         return `| ${q.id} | ${s.mark} **${s.word}** | ${q.topic.replaceAll("|", "\\|")} |`;
       }),
     ];
   }
 
-  /** Questions that stop a migration until a human answers them. */
-  static open(questions: OpenQuestion[]): OpenQuestion[] {
-    return questions.filter((q) => q.status === "blocking" || q.status === "needs-attention");
+  private openQuestions(): OpenQuestion[] {
+    return this.questions.filter((q) => q.status === "blocking" || q.status === "needs-attention");
   }
 }
 

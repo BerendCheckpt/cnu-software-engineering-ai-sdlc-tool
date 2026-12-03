@@ -45,7 +45,7 @@ export const CLEANUP_COMMANDS: CliCommand[] = [
         }
         case "skip": {
           const batch = await app.cleanup.skip.execute(run(), required(args, "reason"));
-          return `Batch ${batch.number} skipped.\n${cleanupRenderer.next(await app.cleanup.next.execute(run()))}`;
+          return `Batch ${String(batch.number)} skipped.\n${cleanupRenderer.next(await app.cleanup.next.execute(run()))}`;
         }
         case "status": {
           const { run: current, batches } = app.cleanup.status.execute(run());

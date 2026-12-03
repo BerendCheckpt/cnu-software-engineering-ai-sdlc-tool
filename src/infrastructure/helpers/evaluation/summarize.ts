@@ -6,7 +6,8 @@ export function summarize(output: string): TestCounts | undefined {
   if (!line) return undefined;
   const count = (label: string) => Number(new RegExp(`(\\d+) ${label}`).exec(line)?.[1] ?? 0);
   const failing = [...output.matchAll(/^\s*(?:FAIL|×)\s+(.+?)\s*(?:\d+ms)?$/gm)]
-    .map((m) => m[1]!.trim())
+    .map((m) => (m[1] ?? "").trim())
     .filter((name, i, all) => all.indexOf(name) === i);
-  return { total: Number(/\((\d+)\)/.exec(line)![1]), failed: count("failed"), failing };
+  // `line` ends with `(<digits>)`, so this always matches.
+  return { total: Number(/\((\d+)\)/.exec(line)?.[1]), failed: count("failed"), failing };
 }

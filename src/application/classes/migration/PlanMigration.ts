@@ -48,8 +48,12 @@ class AreaGate {
     const markers = this.markers.get(key);
     // An area without markers is not gated.
     if (!markers) return Promise.resolve(true);
-    if (!this.answers.has(key)) this.answers.set(key, this.check(markers));
-    return this.answers.get(key)!;
+    let answer = this.answers.get(key);
+    if (!answer) {
+      answer = this.check(markers);
+      this.answers.set(key, answer);
+    }
+    return answer;
   }
 }
 
@@ -92,7 +96,7 @@ export class PlanMigration {
 
     const { steps, tooCommon } = await this.locateSteps(migration, repository);
     const questions: OpenQuestion[] = steps.filter((s) => s.decision === "question")
-      .map((s, i) => ({ id: `Q${i + 1}`, status: "needs-attention", topic: s.note ?? s.heading }));
+      .map((s, i) => ({ id: `Q${String(i + 1)}`, status: "needs-attention", topic: s.note ?? s.heading }));
     const reportPath = this.writePlan(migration, repository, steps, questions, tooCommon);
     return { kind: "plan", path: migration, steps, questions, reportPath };
   }
@@ -148,8 +152,8 @@ export class PlanMigration {
           continue;
         }
         const found = await this.mirror.search(repository, terms, LOCATIONS_PER_STEP + listed.size, candidate.minTerms);
-        const locations = found.filter((l) => !listed.has(`${l.path}:${l.line}`)).slice(0, LOCATIONS_PER_STEP);
-        locations.forEach((l) => listed.add(`${l.path}:${l.line}`));
+        const locations = found.filter((l) => !listed.has(`${l.path}:${String(l.line)}`)).slice(0, LOCATIONS_PER_STEP);
+        locations.forEach((l) => listed.add(`${l.path}:${String(l.line)}`));
         if (locations.length) steps.push({ heading: candidate.heading, docUrl: candidate.docUrl, locations, decision: "port" });
       }
     }
@@ -177,10 +181,11 @@ export class PlanMigration {
    * belong together (`BackgroundService` and its `ExecuteAsync`), so a file must contain two of them to count.
    */
   private candidates(chunk: DocChunk): Candidate[] {
-    const items = [...chunk.content.matchAll(LINKED_ITEM)].map((m) => ({
-      heading: `${chunk.heading} › ${m[1]!}`,
-      docUrl: new URL(m[2]!, chunk.url).href,
-      text: m[1]!,
+    // Both groups of LINKED_ITEM are required, so a match always has them.
+    const items = [...chunk.content.matchAll(LINKED_ITEM)].map(([, title = "", href = ""]) => ({
+      heading: `${chunk.heading} › ${title}`,
+      docUrl: new URL(href, chunk.url).href,
+      text: title,
       minTerms: 2,
     }));
     const rest = chunk.content.replace(LINKED_ITEM, "");
@@ -204,7 +209,7 @@ export class PlanMigration {
   ): string {
     const file = this.work.resolve(path.join("migrations", `${migration.from}-to-${migration.to}-${repository}.md`));
     const ported = steps.filter((s) => s.decision === "port");
-    const questionOf = new Map(steps.filter((s) => s.decision === "question").map((s, i) => [s, questions[i]!.id]));
+    const questionOf = new Map(steps.filter((s) => s.decision === "question").map((s, i) => [s, questions[i]?.id]));
     const lines = [
       `# Migration plan: ${migration.from} to ${migration.to} for ${repository}`,
       "",
@@ -226,7 +231,7 @@ export class PlanMigration {
         "| Decision | Step | Locations |",
         "|---|---|---|",
         ...steps.map((s) => `| ${s.decision} | ${s.heading.replaceAll("|", "\\|")} | ` +
-          `${s.decision === "port" ? s.locations.length : s.decision === "question" ? questionOf.get(s) : s.note} |`),
+          `${String(s.decision === "port" ? s.locations.length : s.decision === "question" ? questionOf.get(s) : s.note)} |`),
         "",
       ] : []),
       "## Affected code",
@@ -236,7 +241,7 @@ export class PlanMigration {
         "",
         `Source: ${s.docUrl}`,
         "",
-        ...s.locations.map((l) => `- \`${l.path}:${l.line}\` ${l.text}`),
+        ...s.locations.map((l) => `- \`${l.path}:${String(l.line)}\` ${l.text}`),
         "",
       ]) : ["No code in the repository matches an API named in the breaking-change documentation.", ""]),
       ...(tooCommon.length ? [

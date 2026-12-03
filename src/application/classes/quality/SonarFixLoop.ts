@@ -24,7 +24,9 @@ export class SonarFixLoop {
     private readonly writer: IEscalationWriter,
     private readonly tracker: IIssueTracker,
     private readonly folder: string,
-    private readonly log: (message: string) => void = (m) => console.error(m),
+    private readonly log: (message: string) => void = (m) => {
+      console.error(m);
+    },
   ) {}
 
   /** Splits a measurement's findings into what blocks and what is only reported. */
@@ -85,7 +87,7 @@ export class SonarFixLoop {
     const base = slugify(subject);
     const opened: string[] = [];
     for (const [i, finding] of findings.entries()) {
-      const file = path.join(this.folder, `${base}-${i + 1}.md`);
+      const file = path.join(this.folder, `${base}-${String(i + 1)}.md`);
       try {
         const { title, body } = this.writer.renderFinding(details, finding, loop);
         writeTextFile(file, body);

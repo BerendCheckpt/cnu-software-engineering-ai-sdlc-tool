@@ -59,7 +59,7 @@ export class GitRepoMirror implements IRepoMirror {
       lowered.filter((t) => hit.text.toLowerCase().includes(t)).forEach((t) => found.add(t));
       termsIn.set(hit.path, found);
     }
-    return this.rank(hits.filter((h) => termsIn.get(h.path)!.size >= needed), lowered).slice(0, limit);
+    return this.rank(hits.filter((h) => (termsIn.get(h.path)?.size ?? 0) >= needed), lowered).slice(0, limit);
   }
 
   /** Whether the repository shows any of the markers: a file glob such as `*.razor`, or a word in the code. */
@@ -150,7 +150,8 @@ export class GitRepoMirror implements IRepoMirror {
       .split(/\r?\n/)
       .map((line) => /^(.+?):(\d+):(.*)$/.exec(line))
       .filter((m): m is RegExpExecArray => m !== null)
-      .map((m) => ({ path: m[1]!, line: Number(m[2]), text: m[3]!.trim().slice(0, MAX_LINE_LENGTH) }));
+      // All three groups are required by the pattern, so a match always has them.
+      .map((m) => ({ path: m[1] ?? "", line: Number(m[2]), text: (m[3] ?? "").trim().slice(0, MAX_LINE_LENGTH) }));
   }
 
   /** Lines that contain more of the (lower-case) terms come first. */

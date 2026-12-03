@@ -25,7 +25,7 @@ export class RetryBatch {
     this.fixLoop.reopen(subject);
     batch.retry();
     this.store.saveBatch(batch);
-    this.progress.emit(`batch ${batch.number}`, "info", "the engineer chose to retry");
+    this.progress.emit(`batch ${String(batch.number)}`, "info", "the engineer chose to retry");
     return { kind: "work", run, batch, findings: withCode(run.workspace, left.length ? left : batch.findings) };
   }
 }

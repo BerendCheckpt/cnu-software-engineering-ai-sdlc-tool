@@ -3,6 +3,7 @@ import path from "node:path";
 // TypeScript 7 (the native compiler used by `tsc`) ships no JS compiler API; the 6.x API package parses the sources here.
 import ts from "@typescript/typescript6";
 import { describe, expect, it } from "vitest";
+import { defined } from "./helpers.js";
 
 /**
  * The folder convention of `src/` (ADR 0013), checked on every test run:
@@ -99,12 +100,12 @@ describe("src folder convention", () => {
       const exported = f.sf.statements.filter(isExported);
       const names = exported.flatMap(namesOf);
       if (names.length !== 1) {
-        problems.push(`${f.rel}: ${names.length} exports (${names.join(", ")}), expected 1`);
+        problems.push(`${f.rel}: ${String(names.length)} exports (${names.join(", ")}), expected 1`);
         continue;
       }
-      const actual = kindOf(exported[0]!);
+      const actual = kindOf(defined(exported[0], `export of ${f.rel}`));
       if (actual !== kind) problems.push(`${f.rel}: exports a ${actual} declaration, but sits in ${kind}/`);
-      if (names[0] !== fileName) problems.push(`${f.rel}: exports ${names[0]}, but the file is named ${fileName}`);
+      if (names[0] !== fileName) problems.push(`${f.rel}: exports ${String(names[0])}, but the file is named ${fileName}`);
     }
     expect(problems).toEqual([]);
   });

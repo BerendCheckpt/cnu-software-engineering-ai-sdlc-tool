@@ -23,7 +23,7 @@ export class MarkdownChunker {
 
   /** The `##` area a section belongs to: the part of its heading before ` › `. */
   static areaOf(heading: string): string {
-    const area = heading.split(AREA_SEPARATOR)[0]!;
+    const area = heading.split(AREA_SEPARATOR)[0] ?? heading;
     return area.endsWith(CONTINUED) ? area.slice(0, -CONTINUED.length) : area;
   }
 
@@ -42,9 +42,9 @@ export class MarkdownChunker {
 
     for (const line of markdown.split(/\r?\n/)) {
       const match = HEADING.exec(line);
-      if (match?.[2]) {
+      if (match?.[1] && match[2]) {
         flush();
-        const level = match[1]!.length;
+        const level = match[1].length;
         const title = match[2];
         if (level <= 2) area = level === 2 ? title : undefined;
         heading = level === 3 && area ? `${area}${AREA_SEPARATOR}${title}` : title;

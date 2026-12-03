@@ -29,10 +29,10 @@ export class FileDocArchive implements IDocArchive {
     const file = this.fileOf(source);
     if (!existsSync(file)) return undefined;
     const text = readFileSync(file, "utf8");
-    const header = HEADER.exec(text);
+    const [header, fetchedAt] = HEADER.exec(text) ?? [];
     // A page without the header is read whole; its fetch time is unknown, so the time of reading stands in.
-    return header
-      ? { markdown: text.slice(header[0].length), fetchedAt: header[1]! }
+    return header && fetchedAt
+      ? { markdown: text.slice(header.length), fetchedAt }
       : { markdown: text, fetchedAt: new Date().toISOString() };
   }
 

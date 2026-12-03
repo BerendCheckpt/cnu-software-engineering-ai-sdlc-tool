@@ -51,9 +51,9 @@ function parseDiff(diff: string): FileChange[] {
   const changes: FileChange[] = [];
   let current: FileChange | undefined;
   for (const line of diff.split(/\r?\n/)) {
-    const header = /^diff --git a\/(.+?) b\/(.+)$/.exec(line);
-    if (header) {
-      current = { path: header[2]!, isNew: false, changedLines: [] };
+    const headerPath = /^diff --git a\/(.+?) b\/(.+)$/.exec(line)?.[2];
+    if (headerPath !== undefined) {
+      current = { path: headerPath, isNew: false, changedLines: [] };
       changes.push(current);
     } else if (!current) {
       continue;

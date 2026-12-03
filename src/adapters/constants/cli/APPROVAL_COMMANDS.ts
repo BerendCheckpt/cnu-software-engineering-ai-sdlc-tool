@@ -27,7 +27,7 @@ export const APPROVAL_COMMANDS: CliCommand[] = [
       switch (approval.kind) {
         case "download": {
           const { file, chunks } = await app.pullDocs.execute(approval.id);
-          return `Downloaded ${approval.target}: ${chunks} sections, ${file}`;
+          return `Downloaded ${approval.target}: ${String(chunks)} sections, ${file}`;
         }
         case "clone":
           return `Mirrored as ${await app.mirrorRepository.execute(approval.id)}.`;

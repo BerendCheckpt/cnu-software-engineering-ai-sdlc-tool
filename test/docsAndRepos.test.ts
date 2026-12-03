@@ -17,7 +17,7 @@ import { ExecFileRunner } from "../src/infrastructure/classes/process/ExecFileRu
 import { openDatabase } from "../src/infrastructure/helpers/sqlite/openDatabase.js";
 import { SqliteApprovalStore } from "../src/infrastructure/classes/sqlite/SqliteApprovalStore.js";
 import { SqliteDocStore } from "../src/infrastructure/classes/sqlite/SqliteDocStore.js";
-import { DOTNET_10, FakeCatalog, FakeFetcher, gitRepo, tempDir } from "./helpers.js";
+import { defined, DOTNET_10, FakeCatalog, FakeFetcher, gitRepo, tempDir } from "./helpers.js";
 
 const PAGE = `# Breaking changes in .NET 10
 
@@ -96,7 +96,7 @@ describe("documentation", () => {
     const archive = new FileDocArchive(root);
     archive.write(DOTNET_10, PAGE);
     docs.replaceChunks(DOTNET_10, new MarkdownChunker().chunk(DOTNET_10, PAGE), "2026-11-01T00:00:00.000Z");
-    const page = archive.read(DOTNET_10)!;
+    const page = defined(archive.read(DOTNET_10), "archived page");
     expect(page.markdown).toBe(PAGE);
 
     const result = new ReindexDocs(catalog, archive, docs, new MarkdownChunker(["Default trace context propagator"])).execute();
@@ -126,7 +126,7 @@ describe("documentation", () => {
     expect(new FileDocArchive(root).read(DOTNET_10)?.markdown).toBe(PAGE);
   });
 
-  it("finds the right section and bounds the result", async () => {
+  it("finds the right section and bounds the result", () => {
     docs.replaceChunks(DOTNET_10, new MarkdownChunker().chunk(DOTNET_10, PAGE));
     const hits = new SearchDocs(docs).execute("binaryformatter replacement");
     expect(hits[0]?.heading).toBe("BinaryFormatter removed");
@@ -136,7 +136,7 @@ describe("documentation", () => {
 
 describe("MarkdownChunker", () => {
   it("splits long sections at 60 lines", () => {
-    const long = `# Title\n${Array.from({ length: 130 }, (_, i) => `line ${i}`).join("\n")}`;
+    const long = `# Title\n${Array.from({ length: 130 }, (_, i) => `line ${String(i)}`).join("\n")}`;
     const chunks = new MarkdownChunker().chunk(DOTNET_10, long);
     expect(chunks).toHaveLength(3);
     expect(chunks.every((c) => c.content.split("\n").length <= 60)).toBe(true);

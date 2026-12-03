@@ -23,13 +23,13 @@ export class SkipBatch {
     if (!batch?.baseSha) throw new DomainError("No batch is open.");
     const smells = batch.findings.filter(isSonar);
     if (smells.length) {
-      throw new DomainError(`Batch ${batch.number} has ${smells.length} SonarQube findings, so it cannot be skipped. ` +
+      throw new DomainError(`Batch ${String(batch.number)} has ${String(smells.length)} SonarQube findings, so it cannot be skipped. ` +
         `Fix them and run: aisdlc cleanup check ${run.id}. After the last try the engineer decides.`);
     }
     batch.skip(reason);
     await this.git.resetTo(run.workspace, batch.baseSha);
     this.store.saveBatch(batch);
-    this.progress.emit(`batch ${batch.number}`, "info", `skipped: ${reason}`);
+    this.progress.emit(`batch ${String(batch.number)}`, "info", `skipped: ${reason}`);
     return batch;
   }
 }

@@ -8,7 +8,7 @@ import { InteractiveShell } from "../src/adapters/classes/cli/InteractiveShell.j
 import { tokenize } from "../src/adapters/helpers/cli/tokenize.js";
 import type { App } from "../src/adapters/types/composition/App.js";
 import { appPaths, createApp } from "../src/adapters/composition.js";
-import { tempDir } from "./helpers.js";
+import { defined, tempDir } from "./helpers.js";
 
 describe("tokenize", () => {
   it("splits on spaces, keeps quoted text together and leaves Windows paths alone", () => {
@@ -29,13 +29,13 @@ describe("the interactive session", () => {
     cpSync(path.resolve("config"), path.join(home, "config"), { recursive: true });
     app = createApp(appPaths(home), {
       cleanup: {
-        sandbox: { ensureAvailable: async () => {} }, restorer: { restore: async () => {} }, formatters: [],
-        gates: { forRun: () => ({ evaluators: [], findingSources: [], release: async () => undefined }) },
+        sandbox: { ensureAvailable: () => Promise.resolve() }, restorer: { restore: () => Promise.resolve() }, formatters: [],
+        gates: { forRun: () => ({ evaluators: [], findingSources: [], release: () => Promise.resolve(undefined) }) },
       },
     });
   });
 
-  afterEach(() => app.close());
+  afterEach(() => { app.close(); });
 
   async function session(lines: string[]): Promise<{ output: string; shell: InteractiveShell }> {
     const input = new PassThrough();
@@ -67,7 +67,7 @@ describe("the interactive session", () => {
     const solution = /draft ([0-9a-f-]{36})/.exec(output)?.[1];
     expect(solution).toBeDefined();
     expect(shell.context).toEqual({ repo: "shop", solution });
-    expect(output).toContain(`repo: shop\nsolution: ${solution}`);
+    expect(output).toContain(`repo: shop\nsolution: ${String(solution)}`);
     expect(output).toContain(`deny download dotnet-10-compat: for the migration? [y/N] `);
     expect(output).toContain("Nothing was changed.");
     expect(app.approvals.get(pending.id)?.status).toBe("denied");
@@ -105,7 +105,7 @@ describe("dispatch", () => {
     const app = createApp(appPaths(home));
     try {
       const { command, args } = parse(["reopen", "some-id"]);
-      await expect(dispatch(app, command!, args, undefined)).rejects.toThrow(/needs a person at an interactive terminal/);
+      await expect(dispatch(app, defined(command, "command"), args, undefined)).rejects.toThrow(/needs a person at an interactive terminal/);
     } finally {
       app.close();
     }

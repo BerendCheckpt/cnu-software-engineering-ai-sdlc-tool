@@ -28,7 +28,7 @@ export class ChatGateway {
   constructor(
     private readonly frontDoor: FrontDoor,
     upstreamUrl: string,
-    private readonly log: (line: string) => void = (line) => console.log(line),
+    private readonly log: (line: string) => void = (line) => { console.log(line); },
   ) {
     this.upstream = new URL(upstreamUrl);
   }
@@ -36,19 +36,26 @@ export class ChatGateway {
   async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     try {
       const url = new URL(req.url ?? "/", "http://gateway");
-      if (req.method !== "POST" || url.pathname !== "/chat") return this.forward(req, res, undefined);
+      if (req.method !== "POST" || url.pathname !== "/chat") {
+        await this.forward(req, res, undefined);
+        return;
+      }
 
       const raw = await this.readBody(req);
       const body = this.parse(raw);
       if (!this.hasBearer(req) || !body || !this.isNewTextConversation(body)) {
-        return this.forward(req, res, raw, "passthrough");
+        await this.forward(req, res, raw, "passthrough");
+        return;
       }
 
       const decision = this.routeSafely(String(body.message));
-      if (decision?.kind === "suggestion") return this.answer(res, url.searchParams.get("stream") === "1", decision.reply);
+      if (decision?.kind === "suggestion") {
+        this.answer(res, url.searchParams.get("stream") === "1", decision.reply);
+        return;
+      }
 
       const forwarded = decision ? Buffer.from(JSON.stringify({ ...body, message: decision.brief })) : raw;
-      return this.forward(req, res, forwarded, decision ? "model" : "passthrough");
+      await this.forward(req, res, forwarded, decision ? "model" : "passthrough");
     } catch (error) {
       this.fail(res, 502, `gateway: ${errorMessage(error)}`);
     }
@@ -73,7 +80,7 @@ export class ChatGateway {
   /** Answers in the upstream's own shapes, so callers and the benchmark parser need no change. */
   private answer(res: ServerResponse, streaming: boolean, reply: string): void {
     const result = { sessionId: "", costUsd: 0, turns: 0, reply, route: "front-door" as Route };
-    this.log(`[gateway] route=front-door chars=${reply.length}`);
+    this.log(`[gateway] route=front-door chars=${String(reply.length)}`);
     if (!streaming) {
       res.writeHead(200, { "content-type": "application/json", "x-aisdlc-route": "front-door" });
       res.end(JSON.stringify(result));
@@ -97,7 +104,7 @@ export class ChatGateway {
     }
     const headers = { ...req.headers, host: target.host };
     if (body) headers["content-length"] = String(body.length);
-    if (route) this.log(`[gateway] route=${route} ${req.method} ${target.pathname}`);
+    if (route) this.log(`[gateway] route=${route} ${String(req.method)} ${target.pathname}`);
 
     return new Promise((resolve) => {
       const client = target.protocol === "https:" ? https : http;

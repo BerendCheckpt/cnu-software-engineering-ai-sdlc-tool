@@ -20,72 +20,74 @@ import type { IFormatter } from "../src/ports/interfaces/cleanup/IFormatter.js";
 import type { IProcessRunner } from "../src/ports/interfaces/process/IProcessRunner.js";
 import type { IPullRequestPublisher } from "../src/ports/interfaces/git/IPullRequestPublisher.js";
 import type { ISandbox } from "../src/ports/interfaces/process/ISandbox.js";
-import { FakeIssueTracker, gitRepo, tempDir } from "./helpers.js";
+import { defined, FakeIssueTracker, gitRepo, tempDir } from "./helpers.js";
 
 /** Stands in for Vitest: every `it("…")` is a test, and one whose line says BROKEN fails. */
 const fakeVitest = {
   kind: "vitest" as const,
-  async evaluate(workspace: string) {
+  evaluate(workspace: string) {
     const lines = readFileSync(path.join(workspace, "test", "calc.test.ts"), "utf8").split("\n").filter((l) => l.includes('it("'));
-    const failing = lines.filter((l) => l.includes("BROKEN")).map((l) => /it\("([^"]+)"/.exec(l)![1]!);
-    return new EvaluationResult("vitest", failing.length === 0, `${lines.length - failing.length}/${lines.length} passed`, undefined,
-      { tests: { total: lines.length, failed: failing.length, failing } });
+    const failing = lines.filter((l) => l.includes("BROKEN")).map((l) => defined(/it\("([^"]+)"/.exec(l)?.[1], "test name"));
+    return Promise.resolve(new EvaluationResult("vitest", failing.length === 0,
+      `${String(lines.length - failing.length)}/${String(lines.length)} passed`, undefined,
+      { tests: { total: lines.length, failed: failing.length, failing } }));
   },
 };
 
 /** Stands in for SonarQube: every TODO in `src/` is a maintainability finding. */
 const todoSource = {
   name: "todo",
-  async collect(workspace: string): Promise<Finding[]> {
+  collect(workspace: string): Promise<Finding[]> {
     const src = path.join(workspace, "src");
-    return readdirSync(src).flatMap((file) => readFileSync(path.join(src, file), "utf8").split("\n")
+    return Promise.resolve(readdirSync(src).flatMap((file) => readFileSync(path.join(src, file), "utf8").split("\n")
       .flatMap((line, i) => line.includes("TODO")
         ? [{ source: "todo", rule: "todo", category: "maintainability" as const, severity: line.includes("mul") ? "CRITICAL" : "MAJOR",
           file: `src/${file}`, line: i + 1, message: line.trim() }]
-        : []));
+        : [])));
   },
 };
 
 class FakeGates implements ICleanupGateFactory {
   forRun(): CleanupGates {
-    return { evaluators: [fakeVitest], findingSources: [todoSource], release: async () => undefined };
+    return { evaluators: [fakeVitest], findingSources: [todoSource], release: () => Promise.resolve(undefined) };
   }
 }
 
 class Sandbox implements ISandbox {
   available = true;
-  async ensureAvailable() {
-    if (!this.available) throw new Error("Docker is not available.");
+  ensureAvailable(): Promise<void> {
+    if (!this.available) return Promise.reject(new Error("Docker is not available."));
+    return Promise.resolve();
   }
 }
 
 /** Removes trailing spaces, like a formatter would. */
 const trimmer: IFormatter = {
   name: "trim",
-  async apply(workspace) {
+  apply(workspace) {
     const file = path.join(workspace, "src", "calc.ts");
     writeFileSync(file, readFileSync(file, "utf8").replace(/ +$/gm, ""));
-    return true;
+    return Promise.resolve(true);
   },
 };
 
 class FakePublisher implements IPullRequestPublisher {
   opened: string[] = [];
   bases: string[] = [];
-  async open(_workspace: string, branch: string, baseBranch: string) {
+  open(_workspace: string, branch: string, baseBranch: string) {
     this.opened.push(branch);
     this.bases.push(baseBranch);
-    return "https://github.com/org/shop/pull/7";
+    return Promise.resolve("https://github.com/org/shop/pull/7");
   }
 }
 
 /** Hands out the CI results a test lines up, one per read. */
 class FakeCiChecks implements ICiChecks {
   results: CiResult[] = [];
-  async read(): Promise<CiResult> {
+  read(): Promise<CiResult> {
     const next = this.results.shift();
-    if (!next) throw new Error("no CI result lined up");
-    return next;
+    if (!next) return Promise.reject(new Error("no CI result lined up"));
+    return Promise.resolve(next);
   }
 }
 
@@ -134,12 +136,12 @@ describe("clean-up flow", () => {
     ci = new FakeCiChecks();
     tracker = new FakeIssueTracker();
     app = createApp(appPaths(home), {
-      cleanup: { sandbox, restorer: { restore: async () => {} }, gates: new FakeGates(), formatters: [trimmer], publisher, ci },
+      cleanup: { sandbox, restorer: { restore: () => Promise.resolve() }, gates: new FakeGates(), formatters: [trimmer], publisher, ci },
       issueTracker: tracker,
     });
   });
 
-  afterEach(() => app.close());
+  afterEach(() => { app.close(); });
 
   const edit = (runWorkspace: string, file: string, change: (text: string) => string) => {
     const target = path.join(runWorkspace, file);
@@ -226,7 +228,7 @@ describe("clean-up flow", () => {
 
   it("reports every step to the named session and to its log", async () => {
     const { command, args } = parse(["cleanup", "analyze", "shop", "--session", "aisdlc-cleanup-09-11-2026"]);
-    const result = await dispatch(app, command!, args, undefined);
+    const result = await dispatch(app, defined(command, "command"), args, undefined);
     expect(result.text).toMatch(/^session: aisdlc-cleanup-09-11-2026 \(follow it with: aisdlc watch aisdlc-cleanup-09-11-2026\)/);
     const { events } = app.sessionLog.read("aisdlc-cleanup-09-11-2026");
     expect(events.map((e) => `${e.step} ${e.status}`)).toEqual(expect.arrayContaining(
@@ -236,13 +238,13 @@ describe("clean-up flow", () => {
 
   it("names the session after the command and the run when none is given, and logs a failure", async () => {
     const analyzed = await dispatch(app, "cleanup", parse(["cleanup", "analyze", "shop"]).args, undefined);
-    const runId = analyzed.remember?.run;
-    const session = analyzed.text.split("\n")[0]!.match(/^session: (\S+) /)![1]!;
+    const runId = defined(analyzed.remember?.run, "run id");
+    const session = defined(/^session: (\S+) /.exec(defined(analyzed.text.split("\n")[0], "first line"))?.[1], "session");
     expect(session).toMatch(new RegExp(`^cleanup-${runId}-\\d{2}-\\d{2}-\\d{4}-\\d{6}$`));
     expect(analyzed.text.split("\n")[0]).toBe(`session: ${session} (follow it with: aisdlc watch ${session})`);
     expect(app.sessionLog.latest()).toBe(session);
 
-    await expect(dispatch(app, "cleanup", parse(["cleanup", "check", runId!]).args, undefined)).rejects.toThrow();
+    await expect(dispatch(app, "cleanup", parse(["cleanup", "check", runId]).args, undefined)).rejects.toThrow();
     expect(app.sessionLog.read(session).events.at(-1)).toMatchObject({ step: "cleanup", status: "failed" });
   });
 
@@ -262,7 +264,7 @@ describe("clean-up flow", () => {
 
   it("starts the next batch from the CLI as soon as check commits or skip throws a batch away", async () => {
     const cli = async (...words: string[]) => (await dispatch(app, "cleanup", parse(["cleanup", ...words]).args, undefined)).text;
-    const runId = (await dispatch(app, "cleanup", parse(["cleanup", "analyze", "shop"]).args, undefined)).remember!.run!;
+    const runId = defined((await dispatch(app, "cleanup", parse(["cleanup", "analyze", "shop"]).args, undefined)).remember?.run, "run id");
     const workspace = app.cleanup.status.execute(runId).run.workspace;
 
     await cli("next", runId);
@@ -335,9 +337,9 @@ describe("clean-up flow", () => {
   it("after the last failed CI round the ci batch waits for the engineer; once escalated, it is not reopened", async () => {
     const run = await pushedRun();
     for (let round = 1; round < 5; round++) {
-      ci.results.push(failing(`round ${round}`));
+      ci.results.push(failing(`round ${String(round)}`));
       expect((await app.cleanup.ci.execute(run.id)).kind).toBe("fixing");
-      edit(run.workspace, "src/calc.ts", (t) => `${t}// round ${round}\n`);
+      edit(run.workspace, "src/calc.ts", (t) => `${t}// round ${String(round)}\n`);
       expect((await app.cleanup.check.execute(run.id)).kind).toBe("committed");
       await app.cleanup.finish.execute(run.id);
     }
@@ -387,17 +389,17 @@ describe("git and gh for the pull request", () => {
 
   /** Answers `git remote get-url` and `gh` with canned output. */
   const runner = (answers: Record<string, { exitCode?: number; stdout?: string; stderr?: string }>): IProcessRunner => ({
-    run: async (command, args) => {
+    run: (command, args) => {
       const key = `${command} ${args.slice(0, 2).join(" ")}`;
       const answer = command === "git" ? { stdout: "https://github.com/org/shop.git\n" } : answers[key] ?? {};
-      return { exitCode: answer.exitCode ?? 0, stdout: answer.stdout ?? "", stderr: answer.stderr ?? "" };
+      return Promise.resolve({ exitCode: answer.exitCode ?? 0, stdout: answer.stdout ?? "", stderr: answer.stderr ?? "" });
     },
   });
   const pr = "https://github.com/org/shop/pull/7";
 
   it("reads the PR's checks once, with the tail of each failed job's log", async () => {
     const checks = (list: object[]) => ({ "gh pr checks": { exitCode: 1, stdout: JSON.stringify(list) } });
-    const log = Array.from({ length: 50 }, (_, i) => `build\tstep\tline ${i + 1}`).join("\n");
+    const log = Array.from({ length: 50 }, (_, i) => `build\tstep\tline ${String(i + 1)}`).join("\n");
     const failing = await new GhCiChecks(runner({
       ...checks([{ name: "build", bucket: "fail", link: "https://github.com/org/shop/actions/runs/1/job/22" },
         { name: "lint", bucket: "pass" }]),

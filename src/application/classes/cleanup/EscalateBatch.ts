@@ -38,7 +38,7 @@ export class EscalateBatch {
     run.requireState("in-progress");
     const batch = this.store.batches(runId).find((b) => b.isWaiting);
     if (!batch?.baseSha) throw new DomainError("No batch waits for the engineer.");
-    const step = `escalate batch ${batch.number}`;
+    const step = `escalate batch ${String(batch.number)}`;
     this.progress.emit(step, "started", batch.category);
 
     const diff = await this.git.diffSince(run.workspace, batch.baseSha);
@@ -63,7 +63,7 @@ export class EscalateBatch {
     }
 
     const issues = await this.fixLoop.openIssues(batchSubject(batch), left, async () => ({
-      task: `clean-up ${run.id}, batch ${batch.number} (${batch.category}) of ${run.repository}`,
+      task: `clean-up ${run.id}, batch ${String(batch.number)} (${batch.category}) of ${run.repository}`,
       details: [],
       repository: run.repository,
       remoteUrl: await this.mirror.remoteUrl(run.repository).catch(() => undefined),
@@ -71,7 +71,7 @@ export class EscalateBatch {
         `Branch: ${run.branch}, from ${run.baseBranch}; \`aisdlc cleanup finish\` pushes it and opens the PR`,
         commitSha
           ? `The batch's partial fix is commit ${commitSha}.`
-          : `The batch's change was reset to ${batch.baseSha}: ${problems.join("; ")}.`,
+          : `The batch's change was reset to ${String(batch.baseSha)}:${problems.join("; ")}.`,
       ],
       ...sonarLink(this.gates.forRun(run.id).sonarProjectUrl),
       diff,
@@ -81,7 +81,7 @@ export class EscalateBatch {
     batch.escalate(issues.length ? issues.join(", ") : "no finding was left", commitSha, gates);
     this.store.saveBatch(batch);
     this.store.saveRun(run);
-    this.progress.emit(step, "done", `${commitSha ? "partial fix committed" : "change reset"}, ${issues.length} issues`);
+    this.progress.emit(step, "done", `${commitSha ? "partial fix committed" : "change reset"}, ${String(issues.length)} issues`);
     return { batch, committed: Boolean(commitSha), problems: commitSha ? [] : problems, issues };
   }
 }

@@ -10,7 +10,7 @@ export function summarizeNodeTest(output: string): TestCounts | undefined {
   const failed = count("fail");
   if (total === undefined || failed === undefined) return undefined;
   const failing = [...output.matchAll(/^\s*(?:✖|not ok \d+ -) (.+?)(?: \([\d.]+m?s\))?\s*$/gm)]
-    .map((m) => m[1]!.trim())
+    .map((m) => (m[1] ?? "").trim())
     .filter((name, i, all) => name !== "failing tests:" && all.indexOf(name) === i);
   return { total, failed, failing };
 }

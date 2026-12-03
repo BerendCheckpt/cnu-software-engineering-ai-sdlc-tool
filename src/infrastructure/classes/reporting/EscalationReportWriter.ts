@@ -17,13 +17,13 @@ export class EscalationReportWriter implements IEscalationWriter {
     const blocking = last?.blocking ?? [];
     const problems = last?.problems ?? [];
     const what = blocking.length
-      ? `${blocking.length} SonarQube ${blocking.length === 1 ? "issue" : "issues"} still open`
+      ? `${String(blocking.length)} SonarQube ${blocking.length === 1 ? "issue" : "issues"} still open`
       : `${plural(problems.length, "problem")} left`;
-    const title = `aisdlc: ${what} after ${maxFixAttempts} fix attempts: ${context.task}`;
+    const title = `aisdlc: ${what} after ${String(maxFixAttempts)} fix attempts: ${context.task}`;
     const rules = context.sonarProjectUrl ? new URL(context.sonarProjectUrl).origin : undefined;
 
     const body = [
-      `aisdlc stopped this task after the first check and ${maxFixAttempts} fix attempts failed. ` +
+      `aisdlc stopped this task after the first check and ${String(maxFixAttempts)} fix attempts failed. ` +
         "It needs a person: the model may not try again until a human hands it back.",
       "",
       "## Task",
@@ -46,10 +46,10 @@ export class EscalationReportWriter implements IEscalationWriter {
         "",
       ] : []),
       ...(problems.length ? ["## Other problems at the last check", "", ...problems.map((p) => `- ${p}`), ""] : []),
-      ...((last?.reported.length ?? 0) > 0 ? [
+      ...(last?.reported.length ? [
         "## Also open, not blocking",
         "",
-        ...last!.reported.map((f) => `- ${f.severity} ${f.rule} \`${findingLocation(f)}\`: ${f.message}`),
+        ...last.reported.map((f) => `- ${f.severity} ${f.rule} \`${findingLocation(f)}\`: ${f.message}`),
         "",
       ] : []),
       "## Attempts",
@@ -58,7 +58,7 @@ export class EscalationReportWriter implements IEscalationWriter {
       "|---|---|---|---|---|---|",
       ...loop.attempts.map((a, i) => {
         const previous = loop.attempts[i - 1]?.blocking ?? [];
-        return `| ${i + 1} | ${a.at} | ${a.blocking.length} | ${i ? this.keys(minus(previous, a.blocking)) : "-"} | ` +
+        return `| ${String(i + 1)} | ${a.at} | ${String(a.blocking.length)} | ${i ? this.keys(minus(previous, a.blocking)) : "-"} | ` +
           `${i ? this.keys(minus(a.blocking, previous)) : "-"} | ${escapeTableCell(a.problems.join("; ")) || "-"} |`;
       }),
       "",
@@ -97,7 +97,7 @@ export class EscalationReportWriter implements IEscalationWriter {
     const rules = context.sonarProjectUrl ? new URL(context.sonarProjectUrl).origin : undefined;
     const title = `aisdlc: ${finding.severity} ${finding.rule} in ${finding.file}: ${finding.message}`.slice(0, 240);
     const body = [
-      `aisdlc could not fix this finding in ${loop.attempts.length} tries, and the engineer chose to open a pull ` +
+      `aisdlc could not fix this finding in ${String(loop.attempts.length)} tries, and the engineer chose to open a pull ` +
         "request with an issue for each finding that was left.",
       "",
       "## Finding",

@@ -63,7 +63,7 @@ export class AnalyzeRepository {
     for (const batch of batches) this.store.saveBatch(batch);
     const planPath = this.folders.plan(id);
     writeFileSync(planPath, this.writer.plan(run, batches), "utf8");
-    this.progress.emit("plan", "done", `${batches.length} batches, ${baseline.findings.length} findings`);
+    this.progress.emit("plan", "done", `${String(batches.length)} batches, ${String(baseline.findings.length)} findings`);
     return { run, batches, planPath };
   }
 }

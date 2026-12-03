@@ -7,7 +7,8 @@ import { testSummary } from "../../../shared/helpers/evaluation/testSummary.js";
 import { isAngularWorkspace } from "../../../shared/helpers/workspace/isAngularWorkspace.js";
 import { summarize } from "../../helpers/evaluation/summarize.js";
 
-const ANSI = /\u001b\[[0-9;]*m/g;
+/** An ANSI colour code: ESC (0x1b), then `[`, digits and `;`, then `m`. */
+const ANSI = new RegExp(`${String.fromCharCode(0x1b)}\\[[0-9;]*m`, "g");
 
 const TEST_TIMEOUT_MS = 15 * 60_000;
 

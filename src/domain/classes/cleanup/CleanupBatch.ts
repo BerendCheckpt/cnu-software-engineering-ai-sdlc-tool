@@ -41,7 +41,7 @@ export class CleanupBatch {
 
   /** The PR's CI failed again after this `ci` batch was committed: it opens with the checks that fail now. */
   reopenForCi(findings: Finding[], baseSha: string): void {
-    if (this.props.category !== "ci") throw new DomainError(`Batch ${this.number} is not the CI batch.`);
+    if (this.props.category !== "ci") throw new DomainError(`Batch ${String(this.number)} is not the CI batch.`);
     this.require("done");
     this.props.status = "in-progress";
     this.props.findings = findings;
@@ -62,7 +62,7 @@ export class CleanupBatch {
   }
 
   skip(reason: string): void {
-    if (this.isFinished) throw new DomainError(`Batch ${this.number} is already ${this.status}.`);
+    if (this.isFinished) throw new DomainError(`Batch ${String(this.number)} is already ${this.status}.`);
     if (!reason.trim()) throw new DomainError("Skipping a batch needs a reason.");
     this.props.status = "skipped";
     this.props.note = reason;
@@ -97,10 +97,10 @@ export class CleanupBatch {
   }
 
   private require(status: BatchStatus): void {
-    if (this.props.status !== status) throw new DomainError(`Batch ${this.number} is ${this.props.status}, not ${status}.`);
+    if (this.props.status !== status) throw new DomainError(`Batch ${String(this.number)} is ${this.props.status}, not ${status}.`);
   }
 
   private requireOpen(): void {
-    if (!this.isOpen) throw new DomainError(`Batch ${this.number} is ${this.props.status}, not in progress.`);
+    if (!this.isOpen) throw new DomainError(`Batch ${String(this.number)} is ${this.props.status}, not in progress.`);
   }
 }

@@ -4,7 +4,7 @@ import { where } from "./where.js";
 /** One line per earlier failed try: what was still open, what got worse, which files the change touched. */
 export function triedBefore(failed: FixAttempt[]): string[] {
   return failed.map((a, i) => [
-    `try ${i + 1}:`,
+    `try ${String(i + 1)}:`,
     [
       a.blocking.length ? `still open ${a.blocking.map(where).join(", ")}` : "",
       ...a.problems,

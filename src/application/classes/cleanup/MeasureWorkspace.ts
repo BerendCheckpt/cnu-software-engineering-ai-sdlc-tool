@@ -36,11 +36,11 @@ export class MeasureWorkspace {
         return await source.collect(workspace);
       } catch (error) {
         // A source that silently returned nothing would make every finding look fixed.
-        throw new Error(`${source.name}: ${errorMessage(error)}`);
+        throw new Error(`${source.name}: ${errorMessage(error)}`, { cause: error });
       }
     }));
     const limitations = findingSources.flatMap((s) => s.limitations?.() ?? []);
-    this.progress.emit("findings", "done", `${findings.flat().length} open`);
+    this.progress.emit("findings", "done", `${String(findings.flat().length)} open`);
     return { gates: results.map(toGateSnapshot), findings: findings.flat(), ...(limitations.length ? { limitations } : {}) };
   }
 }

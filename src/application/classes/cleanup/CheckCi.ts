@@ -50,7 +50,7 @@ export class CheckCi {
     const existing = batches.find((b) => b.category === "ci");
     if (existing && existing.status !== "done") {
       this.store.saveRun(run);
-      this.progress.emit("ci", "failed", `batch ${existing.number} is ${existing.status}`);
+      this.progress.emit("ci", "failed", `batch ${String(existing.number)} is ${existing.status}`);
       return { kind: "escalated", run, batch: existing };
     }
     const findings = result.failing.map(ciFinding);
@@ -70,13 +70,13 @@ export class CheckCi {
       batch.waitForEngineer();
       this.store.saveBatch(batch);
       this.store.saveRun(run);
-      this.progress.emit("ci", "failed", `try ${loop.tries} of ${loop.maxTries}, waiting for the engineer: ${summary}`);
+      this.progress.emit("ci", "failed", `try ${String(loop.tries)} of ${String(loop.maxTries)}, waiting for the engineer: ${summary}`);
       return { kind: "waiting", run, batch, tries: loop.tries, diagnosis: diagnose(failed) };
     }
     this.store.saveBatch(batch);
     this.store.saveRun(run);
     const tries = loop.kind === "fix-required" ? loop.tries : 0;
-    this.progress.emit("ci", "failed", `try ${tries} of ${this.maxTries}: ${summary}`);
+    this.progress.emit("ci", "failed", `try ${String(tries)} of ${String(this.maxTries)}:${summary}`);
     return {
       kind: "fixing", run, step: { kind: "work", run, batch, findings: withCode(run.workspace, findings) },
       tries, maxTries: this.maxTries, history: triedBefore(failed.slice(0, -1)),

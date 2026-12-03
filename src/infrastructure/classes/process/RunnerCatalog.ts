@@ -27,7 +27,7 @@ export class RunnerCatalog {
   /** The runner for `command` (a program name or path) in this workspace. */
   runnerFor(command: string, workspace: string): RunnerSpec {
     const program = programName(command).toLowerCase();
-    const name = program === "dotnet" ? `dotnet${this.dotnetMajor(workspace)}` : this.catalog.commands[program];
+    const name = program === "dotnet" ? `dotnet${String(this.dotnetMajor(workspace))}` : this.catalog.commands[program];
     const runner = name ? this.catalog.runners[name] : undefined;
     if (!runner) throw new DomainError(`No container runner for ${program}${name ? ` (${name})` : ""} in runners.yaml.`);
     return runner;

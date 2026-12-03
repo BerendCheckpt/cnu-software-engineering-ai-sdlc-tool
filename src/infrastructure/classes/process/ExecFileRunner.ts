@@ -11,7 +11,7 @@ export class ExecFileRunner implements IProcessRunner {
       execFile(command, args, { cwd, shell: false, timeout: timeoutMs, maxBuffer: 32 * 1024 * 1024, windowsHide: true },
         (error, stdout, stderr) => {
           const code = error && typeof error.code === "number" ? error.code : error ? 1 : 0;
-          resolve({ exitCode: code, stdout: String(stdout), stderr: String(stderr || (error?.message ?? "")) });
+          resolve({ exitCode: code, stdout, stderr: stderr || (error?.message ?? "") });
         });
     });
   }

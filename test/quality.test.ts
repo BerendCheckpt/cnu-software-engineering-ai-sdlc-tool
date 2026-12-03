@@ -60,13 +60,13 @@ describe("severities and the quality policy", () => {
   });
 
   it("takes the most severe impact of an issue, or its old severity on older servers", async () => {
-    const http = (async (url: string) => new Response(JSON.stringify(url.includes("/api/issues/")
+    const http = ((url: string) => Promise.resolve(new Response(JSON.stringify(url.includes("/api/issues/")
       ? { issues: [
         { rule: "S1", severity: "MAJOR", type: "CODE_SMELL", component: "k:src/a.ts", message: "m",
           impacts: [{ softwareQuality: "MAINTAINABILITY", severity: "LOW" }, { softwareQuality: "SECURITY", severity: "HIGH" }] },
         { rule: "S2", severity: "CRITICAL", type: "BUG", component: "k:src/b.ts", message: "m" },
       ] }
-      : { hotspots: [] }))) as typeof fetch;
+      : { hotspots: [] })))) as typeof fetch;
     const findings = await new SonarIssueSource(new SonarClient({ hostUrl: "http://sonar", token: "t" }, http), "k").collect();
     expect(findings.map((f) => `${f.rule}:${f.severity}`)).toEqual(["S1:HIGH", "S2:HIGH"]);
   });
@@ -84,7 +84,7 @@ describe("FixLoop", () => {
     // The count starts again; the earlier tries stay as history.
     expect([loop.state, loop.failures, loop.attempts.length, loop.failedAttempts.length]).toEqual(["open", 0, 4, 4]);
     expect(loop.record(attempt([issue("HIGH")]), policy)).toEqual({ kind: "fix-required", failures: 1, maxFixAttempts: 3 });
-    expect(() => loop.reopen()).toThrow(/not escalated/);
+    expect(() => { loop.reopen(); }).toThrow(/not escalated/);
   });
 
   it("is clean when nothing blocks and nothing else failed, and counts only failed checks", () => {
@@ -108,9 +108,9 @@ describe("escalation", () => {
   class Runner implements IProcessRunner {
     calls: string[][] = [];
     constructor(private readonly result: Partial<ProcessResult> = {}) {}
-    async run(command: string, args: string[]): Promise<ProcessResult> {
+    run(command: string, args: string[]): Promise<ProcessResult> {
       this.calls.push([command, ...args]);
-      return { exitCode: 0, stdout: "Creating issue\nhttps://github.com/org/shop/issues/12\n", stderr: "", ...this.result };
+      return Promise.resolve({ exitCode: 0, stdout: "Creating issue\nhttps://github.com/org/shop/issues/12\n", stderr: "", ...this.result });
     }
   }
 
@@ -161,11 +161,11 @@ describe("the fix loop of a solution", () => {
   let store: SqliteSolutionStore;
   let work: string;
   let open: Finding[];
-  let tracker: IIssueTracker & { opened?: unknown[] };
+  let tracker: FakeIssueTracker;
 
-  const sonar: IFindingSource = { name: "sonar", collect: async () => open };
-  const passing = { kind: "xunit" as const, evaluate: async () => new EvaluationResult("xunit", true, "2/2 passed") };
-  const ON_HOST = { sandbox: { ensureAvailable: async () => {} }, restorer: { restore: async () => {} } };
+  const sonar: IFindingSource = { name: "sonar", collect: () => Promise.resolve(open) };
+  const passing = { kind: "xunit" as const, evaluate: () => Promise.resolve(new EvaluationResult("xunit", true, "2/2 passed")) };
+  const ON_HOST = { sandbox: { ensureAvailable: () => Promise.resolve() }, restorer: { restore: () => Promise.resolve() } };
 
   beforeEach(() => {
     store = new SqliteSolutionStore(openDatabase(":memory:"));
@@ -208,7 +208,7 @@ describe("the fix loop of a solution", () => {
     const fourth = await evaluate.execute(solution.id, "shop");
     expect(fourth.loop).toEqual({ kind: "escalated", failures: 4, where: "https://github.com/org/shop/issues/1" });
     expect(store.get(solution.id)?.state).toBe("escalated");
-    const opened = (tracker as FakeIssueTracker).opened;
+    const opened = tracker.opened;
     expect(opened).toHaveLength(1);
     expect(opened[0]?.remoteUrl).toBe("https://github.com/org/shop.git");
     expect(opened[0]?.body).toContain(`aisdlc eval ${solution.id} --repo shop`);
@@ -221,7 +221,7 @@ describe("the fix loop of a solution", () => {
   });
 
   it("still escalates, with a note, when the issue cannot be opened", async () => {
-    const failing: IIssueTracker = { open: async () => { throw new Error("gh is not installed"); } };
+    const failing: IIssueTracker = { open: () => Promise.reject(new Error("gh is not installed")) };
     const { evaluate } = setup(fixLoopFor({ tracker: failing, maxFixAttempts: 0 }));
     const solution = new ProposeSolution(store).execute("migrate", "Migrate", "diff");
     open = [issue("HIGH")];
@@ -233,7 +233,7 @@ describe("the fix loop of a solution", () => {
 
   it("counts a failing gate, and an unreadable SonarQube, as a failed check", async () => {
     const solution = new ProposeSolution(store).execute("migrate", "Migrate", "diff");
-    const broken: IFindingSource = { name: "sonar", collect: async () => { throw new Error("401"); } };
+    const broken: IFindingSource = { name: "sonar", collect: () => Promise.reject(new Error("401")) };
     const evaluate = new RunEvaluations(work, store, () => ({ evaluators: [passing], findingSources: [broken] }), ON_HOST,
       fixLoopFor(), mirrorWithRemote());
     const outcome = await evaluate.execute(solution.id, "shop");

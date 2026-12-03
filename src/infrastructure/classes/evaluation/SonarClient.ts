@@ -40,19 +40,19 @@ export class SonarClient {
 
   async openIssues(projectKey: string): Promise<SonarIssue[]> {
     return this.pages<SonarIssue>("issues",
-      `/api/issues/search?componentKeys=${encodeURIComponent(projectKey)}&resolved=false&ps=${PAGE_SIZE}`);
+      `/api/issues/search?componentKeys=${encodeURIComponent(projectKey)}&resolved=false&ps=${String(PAGE_SIZE)}`);
   }
 
   async hotspotsToReview(projectKey: string): Promise<SonarHotspot[]> {
     return this.pages<SonarHotspot>("hotspots",
-      `/api/hotspots/search?project=${encodeURIComponent(projectKey)}&status=TO_REVIEW&ps=${PAGE_SIZE}`);
+      `/api/hotspots/search?project=${encodeURIComponent(projectKey)}&status=TO_REVIEW&ps=${String(PAGE_SIZE)}`);
   }
 
   /** Needs a token that may administer the project. Returns false when SonarQube refuses. */
   async deleteProject(projectKey: string): Promise<boolean> {
-    const response = await this.http(`${this.settings.hostUrl}/api/projects/delete?project=${encodeURIComponent(projectKey)}`, {
+    const response = await this.http(`${String(this.settings.hostUrl)}/api/projects/delete?project=${encodeURIComponent(projectKey)}`, {
       method: "POST",
-      headers: { Authorization: `Bearer ${this.settings.token}` },
+      headers: { Authorization: `Bearer ${String(this.settings.token)}` },
       signal: AbortSignal.timeout(30_000),
     });
     return response.ok;
@@ -61,7 +61,7 @@ export class SonarClient {
   private async pages<T>(field: "issues" | "hotspots", route: string): Promise<T[]> {
     const all: T[] = [];
     for (let page = 1; page <= MAX_PAGES; page++) {
-      const body = await this.get<Record<string, unknown>>(`${route}&p=${page}`);
+      const body = await this.get<Record<string, unknown>>(`${route}&p=${String(page)}`);
       const items = (body[field] ?? []) as T[];
       all.push(...items);
       if (items.length < PAGE_SIZE) break;
@@ -70,12 +70,12 @@ export class SonarClient {
   }
 
   private async get<T>(route: string): Promise<T> {
-    const response = await this.http(`${this.settings.hostUrl}${route}`, {
-      headers: { Authorization: `Bearer ${this.settings.token}` },
+    const response = await this.http(`${String(this.settings.hostUrl)}${route}`, {
+      headers: { Authorization: `Bearer ${String(this.settings.token)}` },
       signal: AbortSignal.timeout(30_000),
     });
     // The status only: a response body could echo request details.
-    const message = `SonarQube answered ${response.status} for ${route.split("?")[0]}.`;
+    const message = `SonarQube answered ${String(response.status)} for ${String(route.split("?")[0])}.`;
     if (response.status === 401 || response.status === 403) throw new SonarPermissionError(message);
     if (!response.ok) throw new Error(message);
     return (await response.json()) as T;

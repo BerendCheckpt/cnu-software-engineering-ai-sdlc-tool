@@ -44,7 +44,8 @@ export class XunitEvaluator implements IEvaluator {
       total += Number(counters?.[1] ?? 0);
       failed += Number(counters?.[2] ?? 0);
       for (const m of trx.matchAll(/<UnitTestResult\b[^>]*\btestName="([^"]+)"[^>]*\boutcome="Failed"/g)) {
-        failures.push(m[1]!);
+        // The test name group is required by the pattern, so it is always set.
+        if (m[1]) failures.push(m[1]);
       }
     }
     const tests = { total, failed, failing: failures };

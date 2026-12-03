@@ -44,7 +44,7 @@ describe("Solution", () => {
 
   it("refuses to skip evaluation", () => {
     const solution = Solution.propose("add endpoint", "Minimal endpoint", "diff");
-    expect(() => solution.moveTo("accepted")).toThrow(/draft solution cannot become accepted/);
+    expect(() => { solution.moveTo("accepted"); }).toThrow(/draft solution cannot become accepted/);
   });
 });
 
@@ -53,19 +53,19 @@ describe("Approval", () => {
     const approval = Approval.request("download", "dotnet-10-sdk", "needed");
     approval.approve("engineer");
     approval.consume("download");
-    expect(() => approval.consume("download")).toThrow(/executed, not approved/);
+    expect(() => { approval.consume("download"); }).toThrow(/executed, not approved/);
   });
 
   it("cannot be used for another kind of action", () => {
     const approval = Approval.request("download", "x", "needed");
     approval.approve("engineer");
-    expect(() => approval.consume("clone")).toThrow(/for a download/);
+    expect(() => { approval.consume("clone"); }).toThrow(/for a download/);
   });
 
   it("is decided once", () => {
     const approval = Approval.request("clone", "repo", "needed");
     approval.deny("engineer");
-    expect(() => approval.approve("engineer")).toThrow(/already denied/);
+    expect(() => { approval.approve("engineer"); }).toThrow(/already denied/);
   });
 });
 

@@ -12,9 +12,9 @@ import { SqliteDocStore } from "../src/infrastructure/classes/sqlite/SqliteDocSt
 import { FrontDoor } from "../src/adapters/classes/frontdoor/FrontDoor.js";
 import { createMcpServer } from "../src/adapters/helpers/mcp/createMcpServer.js";
 import { EvaluationResult } from "../src/domain/classes/evaluation/EvaluationResult.js";
-import { gitRepo, tempDir } from "./helpers.js";
+import { defined, gitRepo, tempDir } from "./helpers.js";
 
-type TextResult = { content: { type: string; text: string }[]; isError?: boolean };
+interface TextResult { content: { type: string; text: string }[]; isError?: boolean }
 
 describe("adapters", () => {
   let app: App;
@@ -24,7 +24,7 @@ describe("adapters", () => {
     const home = tempDir();
     cpSync(path.resolve("config"), path.join(home, "config"), { recursive: true });
     gitRepo(path.join(home, "mirrors"), "shop-api", { "src/Orders.cs": "public class OrdersEndpoint {}\n" });
-    const passingGate = { kind: "xunit" as const, evaluate: async () => new EvaluationResult("xunit", true, "3/3 passed") };
+    const passingGate = { kind: "xunit" as const, evaluate: () => Promise.resolve(new EvaluationResult("xunit", true, "3/3 passed")) };
     app = createApp(appPaths(home), { evaluators: [passingGate] });
 
     const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
@@ -86,7 +86,7 @@ describe("adapters", () => {
   it("evaluates through MCP, and after a human accepts, the front door answers without a model", async () => {
     const proposed = await call("propose_solution", {
       prompt: "Add a minimal API endpoint for Orders", summary: "Orders endpoint", diff: "" });
-    const id = /draft solution (\S+)/.exec(proposed.content[0]!.text)![1]!;
+    const id = defined(/draft solution (\S+)/.exec(defined(proposed.content[0]).text)?.[1], "solution id");
 
     const evaluated = await call("run_evaluations", { solutionId: id, repository: "shop-api" });
     expect(evaluated.content[0]?.text).toContain("xunit: passed - 3/3 passed");
@@ -99,11 +99,11 @@ describe("adapters", () => {
   });
 
   it("reindexes downloaded docs from the CLI with the boilerplate headings of config/noise.yaml", async () => {
-    const docs = COMMANDS.find((c) => c.name === "docs")!;
+    const docs = defined(COMMANDS.find((c) => c.name === "docs"), "docs command");
     const reindex = () => docs.run(app, { positionals: ["reindex"], options: {} });
     expect(await reindex()).toBe("No downloaded docs to reindex.");
 
-    const source = app.sources.find("dotnet-10-compat")!;
+    const source = defined(app.sources.find("dotnet-10-compat"), "dotnet-10-compat source");
     new FileDocArchive(app.paths.docs).write(source, "## Cryptography\n\nText.\n\n## Feedback\n\nRate this page.");
     const db = openDatabase(app.paths.database);
     new SqliteDocStore(db).replaceChunks(source, []);

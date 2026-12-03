@@ -26,9 +26,9 @@ export class CodeTermExtractor {
 
   /** Every term in the text, without the configured common terms. */
   all(text: string): string[] {
-    const spans = [...text.matchAll(CODE_SPAN)].map((m) => m[1]!.trim()).filter((t) => IDENTIFIER.test(t));
+    const spans = [...text.matchAll(CODE_SPAN)].flatMap((m) => m[1]?.trim() ?? []).filter((t) => IDENTIFIER.test(t));
     // A word inside a code span is already covered by the more specific span.
-    const pascal = [...text.matchAll(PASCAL_CASE)].map((m) => m[1]!).filter((w) => !spans.some((s) => s.includes(w)));
+    const pascal = [...text.matchAll(PASCAL_CASE)].flatMap((m) => m[1] ?? []).filter((w) => !spans.some((s) => s.includes(w)));
     const terms = [...spans, ...pascal].map((t) => ATTRIBUTE.exec(t)?.[1] ?? t);
     return [...new Set(terms)].filter((t) => t.length >= 6 && !this.common.has(t.toLowerCase()));
   }

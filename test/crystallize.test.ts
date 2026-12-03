@@ -5,7 +5,7 @@ import type { App } from "../src/adapters/types/composition/App.js";
 import { appPaths, createApp } from "../src/adapters/composition.js";
 import { EvaluationResult } from "../src/domain/classes/evaluation/EvaluationResult.js";
 import { SAMPLE_RULE } from "../src/infrastructure/constants/reporting/SAMPLE_RULE.js";
-import { gitRepo, tempDir } from "./helpers.js";
+import { defined, gitRepo, tempDir } from "./helpers.js";
 
 describe("crystallized migration skills", () => {
   it("each say that passing tests are not enough where samples exist, in the template's words", () => {
@@ -28,12 +28,12 @@ describe("crystallizing a migration", () => {
     home = tempDir();
     cpSync(path.resolve("config"), path.join(home, "config"), { recursive: true });
     gitRepo(path.join(home, "mirrors"), "counter", { "src/Counter.csproj": "<Project />\n" });
-    const gate = { kind: "xunit" as const, evaluate: async () => new EvaluationResult("xunit", passing, passing ? "12/12 passed" : "11/12 passed") };
+    const gate = { kind: "xunit" as const, evaluate: () => Promise.resolve(new EvaluationResult("xunit", passing, passing ? "12/12 passed" : "11/12 passed")) };
     app = createApp(appPaths(home), { evaluators: [gate] });
     passing = true;
   });
 
-  afterEach(() => app.close());
+  afterEach(() => { app.close(); });
 
   const acceptedMigration = async () => {
     const solution = app.proposeSolution.execute("migrate counter from net9 to net10", "Counter on .NET 10", "");
@@ -73,7 +73,7 @@ describe("crystallizing a migration", () => {
     expect(() => app.crystallizeMigration.execute(app.decideApproval.approve(approval.id, "engineer"))).toThrow(/changed after it was reviewed/);
     writeFileSync(draftPath, draft);
 
-    const skillPath = app.crystallizeMigration.execute(app.approvals.get(approval.id)!);
+    const skillPath = app.crystallizeMigration.execute(defined(app.approvals.get(approval.id), "approval"));
     expect(readFileSync(skillPath, "utf8")).toBe(draft);
     expect(app.approvals.get(approval.id)?.status).toBe("executed");
     expect(() => app.requestCrystallization.execute(id, "net9", "net10", STEPS)).toThrow(/only an accepted one|already exists/);
