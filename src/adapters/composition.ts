@@ -146,15 +146,16 @@ export function createApp(paths: AppPaths = appPaths(), options: AppOptions = {}
   const { evaluators } = options;
   const runEvaluations = evaluators
     ? new RunEvaluations(paths.work, solutions, () => ({ evaluators, findingSources: [] }), ON_HOST,
-      fixLoop, mirror)
-    : new RunEvaluations(paths.work, solutions, (id) => parts.gates.forRun(id, "solution"), parts, fixLoop, mirror);
+      fixLoop, mirror, profiles)
+    : new RunEvaluations(paths.work, solutions, (id) => parts.gates.forRun(id, "solution"), parts, fixLoop, mirror,
+      profiles);
   const writeReport = new WriteReport(paths.work, solutions, new MarkdownReportWriter(), fixLoops);
   // Every step goes to the session's log; adapters attach the terminal as a second listener.
   const sessionLog = new SessionLog(paths.sessions);
   const progress = new ProgressHub();
   progress.attach(sessionLog);
   const searchDocs = new SearchDocs(docs);
-  const cleanup = createCleanup(paths, db, mirror, runner, parts, fixLoop, progress, searchDocs);
+  const cleanup = createCleanup(paths, db, mirror, runner, parts, fixLoop, progress, searchDocs, profiles);
   const migrations = new YamlMigrationCatalog(paths.migrations, paths.migrationSkills);
   const noise = loadNoiseRules(paths.noise);
   const archive = new FileDocArchive(paths.docs);
@@ -211,13 +212,13 @@ export function createApp(paths: AppPaths = appPaths(), options: AppOptions = {}
  */
 function createCleanup(
   paths: AppPaths, db: PostgresDatabase, mirror: GitRepoMirror, host: ExecFileRunner,
-  parts: CleanupParts, fixLoop: SonarFixLoop, progress: ProgressHub, searchDocs: SearchDocs,
+  parts: CleanupParts, fixLoop: SonarFixLoop, progress: ProgressHub, searchDocs: SearchDocs, profiles: FileProfileSource,
 ) {
   const policy = loadCleanupPolicy(paths.cleanupPolicy);
   const store = new PostgresCleanupStore(db);
   const folders = new CleanupFolders(paths.work);
   const git = new GitWorkspace(host);
-  const measure = new MeasureWorkspace(parts.restorer, parts.gates, progress);
+  const measure = new MeasureWorkspace(parts.restorer, parts.gates, progress, profiles);
   const writer = new CleanupReportWriter();
   const classifier = new DiffClassifier(policy.patterns);
   return {
@@ -246,7 +247,7 @@ function containerParts(paths: AppPaths, host: ExecFileRunner): CleanupParts {
   return {
     sandbox: offline,
     restorer: new DependencyRestorer(online),
-    gates: new ContainerGateFactory({ offline, online, scanner }, sonar),
+    gates: new ContainerGateFactory({ offline, online, scanner }, sonar, new FileProfileSource(paths.profiles)),
     formatters: [new DotnetFormatter(offline), new EslintFormatter(offline)],
     qualityRuns: new ContainerQualityRunFactory({ offline, online, scanner }, sonar, new FileProfileSource(paths.profiles)),
   };

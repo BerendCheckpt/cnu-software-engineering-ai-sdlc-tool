@@ -1,5 +1,6 @@
 import { findingLocation } from "../../../shared/helpers/findings/findingLocation.js";
 import { findingKey } from "../../helpers/cleanup/findingKey.js";
+import { isLinterSource } from "../../helpers/quality/isLinterSource.js";
 import type { ComparisonOptions } from "../../interfaces/cleanup/ComparisonOptions.js";
 import type { Finding } from "../../interfaces/cleanup/Finding.js";
 import type { GateSnapshot } from "../../interfaces/cleanup/GateSnapshot.js";
@@ -14,7 +15,22 @@ export class ValidPr {
 
   static problems(reference: Snapshot, current: Snapshot, options: ComparisonOptions): string[] {
     const comparison = new ValidPr(reference, current);
-    return [...comparison.gateProblems(options), ...comparison.newFindings()];
+    return [...comparison.gateProblems(options), ...comparison.sourceProblems(), ...comparison.newFindings()];
+  }
+
+  /** A finding source that ran for the reference must run now too, or its findings would look fixed. */
+  private sourceProblems(): string[] {
+    const now = new Set(this.current.sources ?? []);
+    return (this.reference.sources ?? []).filter((s) => !now.has(s)).map((s) => `${s} ran before but did not run now`);
+  }
+
+  /**
+   * Whether the reference measured findings of this source. A measurement from before the linters joined did not, so
+   * the linters' findings are not "new" against it; they are judged from the next accepted measurement on.
+   */
+  private measuredBefore(source: string): boolean {
+    const sources = this.reference.sources;
+    return sources ? sources.includes(source) : !isLinterSource(source);
   }
 
   /** Findings that were open in the reference and are gone now. */
@@ -52,7 +68,7 @@ export class ValidPr {
   }
 
   private newFindings(): string[] {
-    const added = minus(this.current.findings, this.reference.findings);
+    const added = minus(this.current.findings, this.reference.findings).filter((f) => this.measuredBefore(f.source));
     return added.slice(0, 5).map((f) => `new ${f.source} finding ${f.rule} in ${findingLocation(f)}`)
       .concat(added.length > 5 ? [`and ${String(added.length - 5)} more new findings`] : []);
   }

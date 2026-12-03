@@ -10,6 +10,7 @@ import { QualityPolicy } from "../src/domain/classes/quality/QualityPolicy.js";
 import { PostgresDatabase } from "../src/infrastructure/classes/postgres/PostgresDatabase.js";
 import { PostgresFixLoopStore } from "../src/infrastructure/classes/postgres/PostgresFixLoopStore.js";
 import { EscalationReportWriter } from "../src/infrastructure/classes/reporting/EscalationReportWriter.js";
+import { FileProfileSource } from "../src/infrastructure/classes/quality/FileProfileSource.js";
 import type { IDocFetcher } from "../src/ports/interfaces/docs/IDocFetcher.js";
 import type { IIssueTracker } from "../src/ports/interfaces/quality/IIssueTracker.js";
 import type { IRepoMirror } from "../src/ports/interfaces/repository/IRepoMirror.js";
@@ -93,6 +94,11 @@ export function ignoreProgress(): void {
 export function defined<T>(value: T | null | undefined, what = "value"): T {
   if (value === undefined || value === null) throw new Error(`expected ${what} to be defined`);
   return value;
+}
+
+/** The linter profiles aisdlc ships, in config/quality/profiles. */
+export function shippedProfiles(): FileProfileSource {
+  return new FileProfileSource(path.resolve("config", "quality", "profiles"));
 }
 
 /** A mirror that only knows its remote, for code that escalates. */

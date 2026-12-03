@@ -1,3 +1,4 @@
+import type { Finding } from "../../../domain/interfaces/cleanup/Finding.js";
 import type { IProfileSource } from "../../../ports/interfaces/quality/IProfileSource.js";
 import type { IQualityRunFactory } from "../../../ports/interfaces/quality/IQualityRunFactory.js";
 import type { QualityRun } from "../../../ports/interfaces/quality/QualityRun.js";
@@ -24,7 +25,7 @@ export class ContainerQualityRunFactory implements IQualityRunFactory {
     private readonly profiles: IProfileSource,
   ) {}
 
-  forRun(id: string): QualityRun {
+  forRun(id: string, blocks: (finding: Finding) => boolean): QualityRun {
     const projectKey = `aisdlc-quality-${id}`;
     const { offline, scanner } = this.runners;
     const source = new StagedFindingSource([
@@ -43,7 +44,7 @@ export class ContainerQualityRunFactory implements IQualityRunFactory {
           sources: [new ScannedSonarSource(new SonarScannerEvaluator(scanner, this.sonar, projectKey),
             new SonarIssueSource(this.sonar, projectKey))],
         },
-      ]);
+      ], blocks);
     return {
       source,
       release: async () => {

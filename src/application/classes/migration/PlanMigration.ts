@@ -13,6 +13,7 @@ import type { MigrationOutcome } from "../../../domain/types/migration/Migration
 import type { IDocStore } from "../../../ports/interfaces/docs/IDocStore.js";
 import type { IMigrationCatalog } from "../../../ports/interfaces/migration/IMigrationCatalog.js";
 import type { IRepoMirror } from "../../../ports/interfaces/repository/IRepoMirror.js";
+import { QUALITY_DONE } from "../../../shared/constants/quality/QUALITY_DONE.js";
 import { writeTextFile } from "../../../shared/helpers/workspace/writeTextFile.js";
 import type { MigrationRequest } from "../../interfaces/migration/MigrationRequest.js";
 import type { RequestDocs } from "../docs/RequestDocs.js";
@@ -260,6 +261,10 @@ export class PlanMigration {
       "## Documentation used",
       "",
       ...[...migration.sourceDocs, ...migration.targetDocs].map((id) => `- ${id}`),
+      "",
+      "## Done when",
+      "",
+      ...QUALITY_DONE,
       "",
     ];
     writeTextFile(file, lines.join("\n"));

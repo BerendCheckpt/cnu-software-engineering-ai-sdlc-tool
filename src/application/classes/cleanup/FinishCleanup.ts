@@ -5,7 +5,6 @@ import { DomainError } from "../../../domain/classes/errors/DomainError.js";
 import { findingKey } from "../../../domain/helpers/cleanup/findingKey.js";
 import { isRequired } from "../../../domain/helpers/cleanup/isRequired.js";
 import { isSecurityFinding } from "../../../domain/helpers/cleanup/isSecurityFinding.js";
-import { isSonar } from "../../../domain/helpers/quality/isSonar.js";
 import type { ICleanupGateFactory } from "../../../ports/interfaces/cleanup/ICleanupGateFactory.js";
 import type { ICleanupReportWriter } from "../../../ports/interfaces/cleanup/ICleanupReportWriter.js";
 import type { ICleanupStore } from "../../../ports/interfaces/cleanup/ICleanupStore.js";
@@ -75,14 +74,16 @@ export class FinishCleanup {
     if (unfinished.length) {
       throw new DomainError(`Batches ${unfinished.map((b) => `${String(b.number)} (${b.status})`).join(", ")} are not finished.`);
     }
-    // Every blocking issue is either fixed, or the engineer escalated its batch and it has an issue.
+    // ADR 0014: every SonarQube and linter finding that blocks at the run's level (BLOCKER and HIGH always, MEDIUM and
+    // LOW unless the engineer left them out, INFO never) is fixed, or the engineer escalated its batch.
     const escalated = new Set(batches.filter((b) => b.status === "escalated").flatMap((b) => b.findings.map(findingKey)));
-    const open = run.reference.findings
-      .filter((f) => isSonar(f) && isRequired(f, run.level) && !escalated.has(findingKey(f)));
+    const open = this.fixLoop.policy.blocking(run.reference.findings)
+      .filter((f) => isRequired(f, run.level) && !escalated.has(findingKey(f)));
     if (open.length) {
-      throw new DomainError(`${String(open.length)} SonarQube issues at level ${run.level} are still open and not escalated: ` +
-        open.slice(0, 5).map((f) => `${f.rule} ${findingLocation(f)}`).join(", ") +
-        `${open.length > 5 ? ", …" : ""}. Add their category to config/cleanup.yaml and analyze again, or fix them.`);
+      throw new DomainError(`${String(open.length)} SonarQube or linter findings at level ${run.level} are still open and not escalated: ` +
+        open.slice(0, 5).map((f) => `${f.source} ${f.rule} ${findingLocation(f)}`).join(", ") +
+        `${open.length > 5 ? ", …" : ""}. Fix them, or escalate their batch; add a missing category to config/cleanup.yaml ` +
+        "and analyze again.");
     }
     if (!batches.some((b) => b.commitSha)) throw new DomainError("No batch was committed, so there is nothing to push.");
 
@@ -94,7 +95,7 @@ export class FinishCleanup {
     const gates = this.gates.forRun(run.id);
     writeFileSync(reportPath, this.writer.report(run, batches, await this.docReferences(run), gates.sonarProject), "utf8");
     this.progress.emit("report", "done", reportPath);
-    // Findings below the run's level stay in its SonarQube project, which the PR points to.
+    // MEDIUM and LOW findings the level left out stay in the run's SonarQube project, which the PR points to.
     const left = run.leftForLater.length;
     const note = left
       ? `Kept the SonarQube project${gates.sonarProject ? ` ${gates.sonarProject}` : ""}: ${String(left)} findings below level ${run.level} are left in it.`

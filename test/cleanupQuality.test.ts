@@ -8,9 +8,10 @@ import type { Finding } from "../src/domain/interfaces/cleanup/Finding.js";
 import { EvaluationResult } from "../src/domain/classes/evaluation/EvaluationResult.js";
 import type { CleanupGates } from "../src/ports/interfaces/cleanup/CleanupGates.js";
 import type { ICleanupGateFactory } from "../src/ports/interfaces/cleanup/ICleanupGateFactory.js";
+import type { IFindingSource } from "../src/ports/interfaces/cleanup/IFindingSource.js";
 import { FakeIssueTracker, gitRepo, tempDir, testDatabase } from "./helpers.js";
 
-/** Stands in for SonarQube: a HACK in `src/` is a HIGH security issue, a TODO a MEDIUM code smell. */
+/** Stands in for SonarQube: a HACK in `src/` is a HIGH security issue, a TODO a MEDIUM code smell, a NOTE an INFO one. */
 const sonar = {
   name: "sonar",
   collect(workspace: string): Promise<Finding[]> {
@@ -19,8 +20,21 @@ const sonar = {
       const at = { source: "sonar", file: `src/${file}`, line: i + 1, message: line.trim() };
       if (line.includes("HACK")) return [{ ...at, rule: "S2068", category: "security" as const, severity: "HIGH" }];
       if (line.includes("TODO")) return [{ ...at, rule: "S1135", category: "maintainability" as const, severity: "MEDIUM" }];
+      if (line.includes("NOTE")) return [{ ...at, rule: "S1134", category: "readability" as const, severity: "INFO" }];
       return [];
     })));
+  },
+};
+
+/** Stands in for ESLint: `export const add` in `src/` is a HIGH readability finding (func-style). */
+const eslint: IFindingSource = {
+  name: "eslint",
+  collect(workspace: string): Promise<Finding[]> {
+    const src = path.join(workspace, "src");
+    return Promise.resolve(readdirSync(src).flatMap((file) => readFileSync(path.join(src, file), "utf8").split("\n").flatMap((line, i): Finding[] =>
+      line.includes("export const add")
+        ? [{ source: "eslint", rule: "func-style", category: "readability", severity: "HIGH", file: `src/${file}`, line: i + 1, message: "func-style" }]
+        : [])));
   },
 };
 
@@ -28,8 +42,9 @@ const tests = { kind: "vitest" as const, evaluate: () => Promise.resolve(new Eva
 
 class FakeGates implements ICleanupGateFactory {
   released = 0;
+  extra: IFindingSource[] = [];
   forRun(): CleanupGates {
-    return { evaluators: [tests], findingSources: [sonar], sonarProjectUrl: "http://sonar/project/issues?id=x",
+    return { evaluators: [tests], findingSources: [sonar, ...this.extra], sonarProjectUrl: "http://sonar/project/issues?id=x",
       sonarProject: "aisdlc-cleanup-x", release: () => { this.released++; return Promise.resolve(undefined); } };
   }
 }
@@ -101,7 +116,16 @@ describe("the fix loop of a clean-up", () => {
     expect(await app.cleanup.check.execute(run.id)).toMatchObject({ kind: "committed", fixed: 1 });
   }, 30_000);
 
-  it("at severity level high, plans only HIGH and above and leaves the MEDIUM smell in SonarQube for later", async () => {
+  /** Adds a file with an INFO finding to the mirror: ignored at every level (ADR 0014). */
+  const addInfoNote = () => {
+    const mirror = path.join(home, "mirrors", "shop");
+    writeFileSync(path.join(mirror, "src", "notes.ts"), "export const notes = 1; // NOTE\n");
+    execFileSync("git", ["add", "."], { cwd: mirror });
+    execFileSync("git", ["commit", "--quiet", "-m", "notes"], { cwd: mirror });
+  };
+
+  it("at severity level high, plans HIGH only, leaves the MEDIUM smell in SonarQube for later and ignores INFO", async () => {
+    addInfoNote();
     const { run, batches } = await app.cleanup.analyze.execute("shop", undefined, undefined, "high");
     expect(run.level).toBe("high");
     expect(batches.flatMap((b) => b.findings.map((f) => f.rule))).toEqual(["S2068"]);
@@ -112,14 +136,23 @@ describe("the fix loop of a clean-up", () => {
     expect(await app.cleanup.check.execute(run.id)).toMatchObject({ kind: "committed", fixed: 1 });
     expect((await app.cleanup.next.execute(run.id)).kind).toBe("finished");
 
+    // The MEDIUM smell is still open, but the engineer's level left it out: finish succeeds.
     const { reportPath, note } = await app.cleanup.finish.execute(run.id);
     const report = readFileSync(reportPath, "utf8");
     expect(report).toContain("### Left for later");
     expect(report).toContain("- MEDIUM: 1");
+    expect(report).not.toContain("- INFO:");
     expect(report).toContain("`aisdlc-cleanup-x`");
     expect(report).toContain("create GitHub issues");
     expect(gates.released).toBe(0);
-    expect(note).toMatch(/Kept the SonarQube project aisdlc-cleanup-x: 1 findings below level high/);
+    expect(note).toMatch(/Kept the SonarQube project aisdlc-cleanup-x: 1 findings below level high are left in it\./);
+  }, 30_000);
+
+  it("at verbose, plans the MEDIUM smell too, never the INFO note, and leaves nothing for later", async () => {
+    addInfoNote();
+    const { run, batches } = await app.cleanup.analyze.execute("shop");
+    expect(batches.flatMap((b) => b.findings.map((f) => f.rule))).toEqual(["S2068", "S1135"]);
+    expect(run.leftForLater).toEqual([]);
   }, 30_000);
 
   it("waits for the engineer after the last try; retry starts the count again, escalate opens an issue per finding left", async () => {
@@ -184,6 +217,64 @@ describe("the fix loop of a clean-up", () => {
     await app.cleanup.next.execute(run.id);
     edit(run.workspace, (t) => t.replace("a + b; // TODO rename", "a + b;"));
     expect((await app.cleanup.check.execute(run.id)).kind).toBe("committed");
-    await expect(app.cleanup.finish.execute(run.id)).rejects.toThrow(/1 SonarQube issues at level verbose are still open and not escalated: S2068/);
+    await expect(app.cleanup.finish.execute(run.id)).rejects
+      .toThrow(/1 SonarQube or linter findings at level verbose are still open and not escalated: sonar S2068 src\/calc\.ts:1\. Fix them, or escalate their batch/);
+  }, 30_000);
+
+  it("does not finish while a linter finding is open (ADR 0014)", async () => {
+    await app.close();
+    start("[security, maintainability]");
+    gates.extra = [eslint];
+    const { run, batches } = await app.cleanup.analyze.execute("shop");
+    // The ESLint finding is readability, which this policy does not plan.
+    expect(batches.flatMap((b) => b.findings.map((f) => f.rule))).toEqual(["S2068", "S1135"]);
+    await app.cleanup.next.execute(run.id);
+    await app.cleanup.check.execute(run.id);
+    await app.cleanup.next.execute(run.id);
+    edit(run.workspace, (t) => t.replace('"admin"; // HACK', "process.env.PASSWORD;"));
+    expect((await app.cleanup.check.execute(run.id)).kind).toBe("committed");
+    await app.cleanup.next.execute(run.id);
+    edit(run.workspace, (t) => t.replace("a + b; // TODO rename", "a + b;"));
+    expect((await app.cleanup.check.execute(run.id)).kind).toBe("committed");
+    await expect(app.cleanup.finish.execute(run.id)).rejects
+      .toThrow(/1 SonarQube or linter findings at level verbose are still open and not escalated: eslint func-style src\/calc\.ts:2\./);
+  }, 30_000);
+
+  it("at level high, leaves the MEDIUM smell but still does not finish while a HIGH linter finding is open", async () => {
+    await app.close();
+    start("[security]");
+    gates.extra = [eslint];
+    const { run, batches } = await app.cleanup.analyze.execute("shop", undefined, undefined, "high");
+    expect(batches.flatMap((b) => b.findings.map((f) => f.rule))).toEqual(["S2068"]);
+    await app.cleanup.next.execute(run.id);
+    await app.cleanup.check.execute(run.id);
+    await app.cleanup.next.execute(run.id);
+    edit(run.workspace, (t) => t.replace('"admin"; // HACK', "process.env.PASSWORD;"));
+    expect((await app.cleanup.check.execute(run.id)).kind).toBe("committed");
+    // BLOCKER and HIGH block at every level; only the MEDIUM S1135 is left out, so it is not in the message.
+    await expect(app.cleanup.finish.execute(run.id)).rejects
+      .toThrow(/^1 SonarQube or linter findings at level high are still open and not escalated: eslint func-style src\/calc\.ts:2\./);
+  }, 30_000);
+
+  it("finishes when the batch with the MEDIUM smell was escalated", async () => {
+    const { run } = await app.cleanup.analyze.execute("shop");
+    await app.cleanup.next.execute(run.id);
+    await app.cleanup.check.execute(run.id);
+    await app.cleanup.next.execute(run.id);
+    edit(run.workspace, (t) => t.replace('"admin"; // HACK', "process.env.PASSWORD;"));
+    expect((await app.cleanup.check.execute(run.id)).kind).toBe("committed");
+    // The MEDIUM batch: two failed tries, then the engineer escalates it.
+    expect((await app.cleanup.next.execute(run.id)).kind).toBe("work");
+    edit(run.workspace, (t) => `// touched\n${t}`);
+    expect((await app.cleanup.check.execute(run.id)).kind).toBe("regression");
+    expect((await app.cleanup.check.execute(run.id)).kind).toBe("waiting");
+    expect((await app.cleanup.escalate.execute(run.id)).batch.status).toBe("escalated");
+    expect((await app.cleanup.next.execute(run.id)).kind).toBe("finished");
+
+    const { reportPath, note } = await app.cleanup.finish.execute(run.id);
+    expect(readFileSync(reportPath, "utf8")).toContain("Escalated to a human");
+    // Nothing is left for later, so the SonarQube project is released.
+    expect(gates.released).toBe(1);
+    expect(note ?? "").not.toMatch(/Kept the SonarQube project/);
   }, 30_000);
 });

@@ -7,14 +7,28 @@ import type { SonarClient } from "../evaluation/SonarClient.js";
 import { SonarScannerEvaluator } from "../evaluation/SonarScannerEvaluator.js";
 import { VitestEvaluator } from "../evaluation/VitestEvaluator.js";
 import { XunitEvaluator } from "../evaluation/XunitEvaluator.js";
+import type { IProfileSource } from "../../../ports/interfaces/quality/IProfileSource.js";
+import { DotnetAnalyzerSource } from "../findings/DotnetAnalyzerSource.js";
 import { DotnetVulnerableSource } from "../findings/DotnetVulnerableSource.js";
+import { EslintSource } from "../findings/EslintSource.js";
 import { GitleaksSource } from "../findings/GitleaksSource.js";
+import { MypySource } from "../findings/MypySource.js";
 import { NpmAuditSource } from "../findings/NpmAuditSource.js";
+import { ProfileOverrideSource } from "../findings/ProfileOverrideSource.js";
+import { RuffSource } from "../findings/RuffSource.js";
 import { SonarIssueSource } from "../findings/SonarIssueSource.js";
 
-/** The containerized gates for one clean-up run or one solution, each scanned into its own SonarQube project. */
+/**
+ * The containerized gates for one clean-up run or one solution, each scanned into its own SonarQube project. The
+ * linters (with the aisdlc profiles) and the profile check are finding sources next to SonarQube's (ADR 0014); the
+ * measurement keeps only the linters that apply to the workspace.
+ */
 export class ContainerGateFactory implements ICleanupGateFactory {
-  constructor(private readonly runners: GateRunners, private readonly sonar: SonarClient) {}
+  constructor(
+    private readonly runners: GateRunners,
+    private readonly sonar: SonarClient,
+    private readonly profiles: IProfileSource,
+  ) {}
 
   forRun(id: string, purpose: "cleanup" | "solution" = "cleanup"): CleanupGates {
     const projectKey = `aisdlc-${purpose}-${id}`;
@@ -29,6 +43,11 @@ export class ContainerGateFactory implements ICleanupGateFactory {
         new SonarScannerEvaluator(this.runners.scanner, this.sonar, projectKey),
       ],
       findingSources: [
+        new DotnetAnalyzerSource(this.runners.offline),
+        new EslintSource(this.runners.offline, Object.keys(this.profiles.profile("typescript").devDependencies)),
+        new RuffSource(this.runners.offline),
+        new MypySource(this.runners.offline),
+        new ProfileOverrideSource(),
         new SonarIssueSource(this.sonar, projectKey),
         new GitleaksSource(this.runners.offline),
         new NpmAuditSource(this.runners.online),

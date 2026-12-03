@@ -26,9 +26,13 @@ standalone Claude Code skill, inside migrations and clean-ups, and in the CLI.
   - **SonarQube** (`ScannedSonarSource`): the existing scanner and issue source, but it never passes without a real
     scan: an unconfigured SonarQube fails, and a failed scan or server quality gate is a blocking finding.
 - **Gate** (`QualityGate`): passes only when every stage ran, nothing blocks and no tool reported a limitation
-  (fail-closed). **Policy** (`config/quality.yaml`, `QualityPolicy`): BLOCKER, HIGH, MEDIUM and LOW block, for
-  SonarQube and the linters alike; INFO is the only level that never blocks. ESLint and ruff findings are always HIGH
-  in code, so no configuration can make them optional.
+  (fail-closed). **Policy** (`config/quality.yaml`, `QualityPolicy`), for SonarQube and the linters alike (engineer's
+  decision, revised 2026-12-03 "for productivity"):
+  - INFO is always ignored.
+  - BLOCKER and HIGH always block: zero tolerance. aisdlc refuses a `quality.yaml` without them.
+  - MEDIUM and LOW block by default, but the engineer may leave them out: per run with `--severity medium` (leaves
+    LOW) or `--severity high` (leaves MEDIUM and LOW) on `quality check` and `cleanup analyze`, or in `quality.yaml`.
+  - ESLint and ruff findings are always HIGH in code, so they can never be left out.
 - **Isolation:** the working tree, uncommitted changes included, is copied by `git ls-files --cached --others
   --exclude-standard` (ignored files and `.git` stay behind), packages are restored in that copy, every tool runs in
   a container (ADR 0008), and the copy is removed afterwards. The repository itself is never written.
@@ -58,10 +62,27 @@ source can replace the folder later without other changes.
   overwritten. The applied `eslint.config.mjs` and `ruff.toml` extend the profile, so local runs and IDEs match the
   check.
 
+## In the clean-up, solution and migration flows (step 5)
+- **Measurement.** A clean-up and a solution are measured with the linters (with the profiles) and the profile check
+  next to SonarQube, gitleaks and the audits; only the linters that apply run. Here they are not staged: every
+  measurement keeps every source's findings, so a SonarQube finding never looks fixed just because lint was not clean.
+  A measurement records which sources ran (`Snapshot.sources`): a source that ran before and not now is a regression,
+  and a run measured before the linters joined does not count their findings as new.
+- **Linters first** (engineer's decision): within each category the linters' batches come before SonarQube's and the
+  other tools'; security still comes first.
+- **The level** (engineer's decision, revised): `cleanup analyze --severity` decides which MEDIUM and LOW findings are
+  planned; BLOCKER and HIGH always are, INFO never. `finish` opens no pull request while a SonarQube or linter finding
+  that blocks at the run's level is open, unless the engineer escalated its batch (one issue per finding). MEDIUM and
+  LOW findings the level left out stay in the run's SonarQube project and are counted in the PR; INFO is not listed.
+- **Solutions** pass `eval` only when the tests pass and no SonarQube or linter finding blocks.
+- **Migrations**: every plan and every crystallized migration skill ends with the same done criterion: `aisdlc quality
+  check` PASSED, every test passing with no fewer tests, and only then a commit and a pull request.
+
 ## Consequences
 - **+** The same deterministic gate for the CLI, the skill, the harness (MCP) and, in step 5, clean-ups and migrations.
 - **+** A small model gets at most 60 findings, 10 per file, and is told SonarQube waits for clean lint.
-- **−** MEDIUM and LOW SonarQube findings now block solutions and clean-up batches too (they were only reported).
+- **−** MEDIUM and LOW SonarQube findings now block solutions and clean-up batches by default (they were only
+  reported); the engineer can leave them out per run.
 - **−** A JavaScript/TypeScript repository needs the profile's ESLint packages as devDependencies;
   `quality profile apply` adds them, and `npm install` updates the lock.
 - **−** Existing suppressions (`#pragma`, `[SuppressMessage]`, `# type: ignore`, `<NoWarn>`) now block until removed.

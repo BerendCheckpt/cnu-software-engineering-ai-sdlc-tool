@@ -16,7 +16,7 @@ import { RunnerCatalog } from "../src/infrastructure/classes/process/RunnerCatal
 import { PostgresSolutionStore } from "../src/infrastructure/classes/postgres/PostgresSolutionStore.js";
 import type { IProcessRunner } from "../src/ports/interfaces/process/IProcessRunner.js";
 import type { ProcessResult } from "../src/ports/interfaces/process/ProcessResult.js";
-import { fixLoopFor, mirrorWithRemote, tempDir, testDatabase } from "./helpers.js";
+import { fixLoopFor, mirrorWithRemote, shippedProfiles, tempDir, testDatabase } from "./helpers.js";
 
 class RecordingRunner implements IProcessRunner {
   calls: { command: string; args: string[] }[] = [];
@@ -127,7 +127,7 @@ describe("RunEvaluations in a sandbox", () => {
     };
     let madeFor = "";
     await new RunEvaluations(tempDir(), store, (id) => { madeFor = id; return { evaluators: [gate], findingSources: [] }; }, environment,
-      fixLoopFor({ db }), mirrorWithRemote()).execute(solution.id, "shop");
+      fixLoopFor({ db }), mirrorWithRemote(), shippedProfiles()).execute(solution.id, "shop");
     await db.close();
     expect(order).toEqual(["sandbox", "restore", "gate"]);
     expect(madeFor).toBe(solution.id);

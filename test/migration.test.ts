@@ -18,6 +18,7 @@ import { ExecFileRunner } from "../src/infrastructure/classes/process/ExecFileRu
 import type { PostgresDatabase } from "../src/infrastructure/classes/postgres/PostgresDatabase.js";
 import { PostgresApprovalStore } from "../src/infrastructure/classes/postgres/PostgresApprovalStore.js";
 import { PostgresDocStore } from "../src/infrastructure/classes/postgres/PostgresDocStore.js";
+import { QUALITY_DONE } from "../src/shared/constants/quality/QUALITY_DONE.js";
 import { defined, FakeCatalog, gitRepo, tempDir, testDatabase } from "./helpers.js";
 
 const source = (id: string, version: string): DocSource =>
@@ -130,6 +131,15 @@ describe("PlanMigration", () => {
     const plan = readFileSync(outcome.reportPath, "utf8");
     expect(plan).toContain("Set TargetFramework to net10.0.");
     expect(plan).toContain("`src/Cache.cs:1`");
+  });
+
+  it("ends the plan with the zero-tolerance done criterion (ADR 0014)", async () => {
+    await loadDocs(NET9, NET10);
+    const outcome = await planner.execute({ from: "net9", to: "net10", repository: "shop-api" });
+    if (outcome.kind !== "plan") throw new Error(`expected a plan, got ${outcome.kind}`);
+    const plan = readFileSync(outcome.reportPath, "utf8").replaceAll("\r\n", "\n").trimEnd();
+    expect(plan.endsWith(["## Done when", "", ...QUALITY_DONE].join("\n"))).toBe(true);
+    expect(plan.match(/^## Done when$/gm)).toHaveLength(1);
   });
 
   describe("on a repository with the noise seen in real runs", () => {
