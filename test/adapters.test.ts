@@ -43,11 +43,11 @@ describe("adapters", () => {
   const call = async (name: string, args: Record<string, unknown>) =>
     (await client.callTool({ name, arguments: args })) as TextResult;
 
-  it("offers exactly eight tools, and none that decides an approval", async () => {
+  it("offers exactly nine tools, and none that decides an approval", async () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
-      "find_solutions", "propose_solution", "read_snippet", "request_approval", "revise_solution", "run_evaluations", "search_code",
-      "search_docs",
+      "find_solutions", "propose_solution", "read_snippet", "request_approval", "revise_solution", "run_evaluations", "run_quality",
+      "search_code", "search_docs",
     ]);
     // Tool definitions are sent with every request; keep them short.
     expect(tools.every((t) => (t.description ?? "").length <= 120)).toBe(true);

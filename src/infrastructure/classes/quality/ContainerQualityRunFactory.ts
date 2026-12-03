@@ -1,0 +1,46 @@
+import type { IQualityRunFactory } from "../../../ports/interfaces/quality/IQualityRunFactory.js";
+import type { QualityRun } from "../../../ports/interfaces/quality/QualityRun.js";
+import type { GateRunners } from "../../interfaces/cleanup/GateRunners.js";
+import type { SonarClient } from "../evaluation/SonarClient.js";
+import { SonarScannerEvaluator } from "../evaluation/SonarScannerEvaluator.js";
+import { DotnetAnalyzerSource } from "../findings/DotnetAnalyzerSource.js";
+import { EslintSource } from "../findings/EslintSource.js";
+import { MypySource } from "../findings/MypySource.js";
+import { RuffSource } from "../findings/RuffSource.js";
+import { ScannedSonarSource } from "../findings/ScannedSonarSource.js";
+import { SonarIssueSource } from "../findings/SonarIssueSource.js";
+import { StagedFindingSource } from "../findings/StagedFindingSource.js";
+
+/**
+ * The quality stages of one `quality check`, all in containers (ADR 0008): the linters without network, then the
+ * SonarQube scan into a project of its own, which is deleted again afterwards.
+ */
+export class ContainerQualityRunFactory implements IQualityRunFactory {
+  constructor(private readonly runners: GateRunners, private readonly sonar: SonarClient) {}
+
+  forRun(id: string): QualityRun {
+    const projectKey = `aisdlc-quality-${id}`;
+    const { offline, scanner } = this.runners;
+    const source = new StagedFindingSource([
+        {
+          name: "lint",
+          sources: [new DotnetAnalyzerSource(offline), new EslintSource(offline), new RuffSource(offline), new MypySource(offline)],
+        },
+        {
+          name: "sonar",
+          sources: [new ScannedSonarSource(new SonarScannerEvaluator(scanner, this.sonar, projectKey),
+            new SonarIssueSource(this.sonar, projectKey))],
+        },
+      ]);
+    return {
+      source,
+      release: async () => {
+        // No scan, no project: only a SonarQube stage that ran created one.
+        const scanned = source.report().some((r) => r.stage === "sonar" && r.ran);
+        if (!scanned || !this.sonar.configured) return undefined;
+        const deleted = await this.sonar.deleteProject(projectKey).catch(() => false);
+        return deleted ? undefined : `Delete the SonarQube project ${projectKey} by hand; the token may not delete it.`;
+      },
+    };
+  }
+}

@@ -29,6 +29,7 @@ import { CrystallizeFolders } from "../application/classes/migration/Crystallize
 import { CrystallizeMigration } from "../application/classes/migration/CrystallizeMigration.js";
 import { PlanMigration } from "../application/classes/migration/PlanMigration.js";
 import { RequestCrystallization } from "../application/classes/migration/RequestCrystallization.js";
+import { RunQualityCheck } from "../application/classes/quality/RunQualityCheck.js";
 import { SonarFixLoop } from "../application/classes/quality/SonarFixLoop.js";
 import { BrowseCode } from "../application/classes/repository/BrowseCode.js";
 import { LinkRepository } from "../application/classes/repository/LinkRepository.js";
@@ -43,6 +44,8 @@ import { RejectSuggestion } from "../application/classes/solution/RejectSuggesti
 import { CleanupPlanner } from "../domain/classes/cleanup/CleanupPlanner.js";
 import { DiffClassifier } from "../domain/classes/cleanup/DiffClassifier.js";
 import { MarkdownChunker } from "../domain/classes/docs/MarkdownChunker.js";
+import { DomainError } from "../domain/classes/errors/DomainError.js";
+import { QualityGate } from "../domain/classes/quality/QualityGate.js";
 import { UrlPolicy } from "../domain/classes/security/UrlPolicy.js";
 import { ContainerGateFactory } from "../infrastructure/classes/cleanup/ContainerGateFactory.js";
 import { DependencyRestorer } from "../infrastructure/classes/cleanup/DependencyRestorer.js";
@@ -62,6 +65,9 @@ import { ContainerProcessRunner } from "../infrastructure/classes/process/Contai
 import { ExecFileRunner } from "../infrastructure/classes/process/ExecFileRunner.js";
 import { RunnerCatalog } from "../infrastructure/classes/process/RunnerCatalog.js";
 import { ProgressHub } from "../infrastructure/classes/progress/ProgressHub.js";
+import { ContainerQualityRunFactory } from "../infrastructure/classes/quality/ContainerQualityRunFactory.js";
+import { GitWorkingTreeSnapshot } from "../infrastructure/classes/workspace/GitWorkingTreeSnapshot.js";
+import type { IQualityRunFactory } from "../ports/interfaces/quality/IQualityRunFactory.js";
 import { SessionLog } from "../infrastructure/classes/progress/SessionLog.js";
 import { CleanupReportWriter } from "../infrastructure/classes/reporting/CleanupReportWriter.js";
 import { EscalationReportWriter } from "../infrastructure/classes/reporting/EscalationReportWriter.js";
@@ -128,7 +134,8 @@ export function createApp(paths: AppPaths = appPaths(), options: AppOptions = {}
   const parts: CleanupParts = options.cleanup ?? containerParts(paths, runner);
   const fixLoops = new PostgresFixLoopStore(db);
   // One loop for every task that is scanned: a solution's eval and a clean-up batch's check (ADR 0010).
-  const fixLoop = new SonarFixLoop(fixLoops, loadQualityPolicy(paths.quality), new EscalationReportWriter(),
+  const qualityPolicy = loadQualityPolicy(paths.quality);
+  const fixLoop = new SonarFixLoop(fixLoops, qualityPolicy, new EscalationReportWriter(),
     options.issueTracker ?? new GhIssueTracker(runner, paths.home), path.join(paths.work, "escalations"));
   const prepareWorkspace = new PrepareWorkspace(paths.work, solutions, mirror);
   // A solution is checked exactly like a clean-up batch: the same gates, in the same containers (ADR 0008).
@@ -183,6 +190,8 @@ export function createApp(paths: AppPaths = appPaths(), options: AppOptions = {}
     cleanup,
     progress,
     sessionLog,
+    qualityCheck: new RunQualityCheck(paths.work, new GitWorkingTreeSnapshot(runner), parts.sandbox, parts.restorer,
+      parts.qualityRuns ?? NO_QUALITY_RUNS, new QualityGate(qualityPolicy), progress),
     startDatabase: new StartDatabase(
       options.databaseServer ?? new DockerPostgresServer(runner, "aisdlc-postgres", "aisdlc-pgdata"),
       new EnvFileSettings(path.join(paths.home, ".env"))),
@@ -234,8 +243,14 @@ function containerParts(paths: AppPaths, host: ExecFileRunner): CleanupParts {
     restorer: new DependencyRestorer(online),
     gates: new ContainerGateFactory({ offline, online, scanner }, sonar),
     formatters: [new DotnetFormatter(offline), new EslintFormatter(offline)],
+    qualityRuns: new ContainerQualityRunFactory({ offline, online, scanner }, sonar),
   };
 }
+
+/** For `AppOptions.cleanup` without quality stages: `quality check` says so instead of running half a check. */
+const NO_QUALITY_RUNS: IQualityRunFactory = {
+  forRun: () => { throw new DomainError("No quality stages are configured for this app."); },
+};
 
 /** For gates given in `AppOptions.evaluators`: fakes that need no container and no packages. */
 const ON_HOST = { sandbox: { ensureAvailable: () => Promise.resolve() }, restorer: { restore: () => Promise.resolve() } };

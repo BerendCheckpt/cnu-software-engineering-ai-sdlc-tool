@@ -4,4 +4,6 @@ import type { ShellContext } from "./ShellContext.js";
 export interface CommandResult {
   text: string;
   remember?: ShellContext;
+  /** The process exit code of a one-off command; 0 when left out. A failed quality gate is 1. */
+  exitCode?: number;
 }
