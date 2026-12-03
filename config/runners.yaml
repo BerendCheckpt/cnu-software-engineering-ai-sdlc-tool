@@ -27,6 +27,22 @@ runners:
       DOTNET_CLI_HOME: /tmp
       DOTNET_NOLOGO: "1"
       DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  dotnet11:
+    # Ubuntu 26.04 based, the default .NET 11 SDK image (Debian and Ubuntu are both accepted; never Alpine).
+    image: mcr.microsoft.com/dotnet/sdk:11.0@sha256:df45bb838cf806ad4436aac1bf2246187824dd6b87c7c6d08b35238a33a57112
+    caches:
+      aisdlc-nuget: /root/.nuget/packages
+    environment:
+      NUGET_PACKAGES: /root/.nuget/packages
+      DOTNET_CLI_HOME: /tmp
+      DOTNET_NOLOGO: "1"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  python:
+    # Built locally on Debian: docker build -t aisdlc/python:1 config/runners/python
+    # uv, ruff and mypy are pinned in that Dockerfile; packages are restored into the workspace's .venv.
+    image: aisdlc/python:1
+    caches:
+      aisdlc-uv: /root/.cache/uv
   gitleaks:
     # Built locally on Debian (the upstream image is Alpine): docker build -t aisdlc/gitleaks:1 config/runners/gitleaks
     image: aisdlc/gitleaks:1
@@ -55,6 +71,11 @@ runners:
 commands:
   node: node
   npm: node
+  # ESLint runs from the repository's own node_modules on the repository's Node (issue #22 tracks per-repo Node).
+  npx: node
+  uv: python
+  ruff: python
+  mypy: python
   gitleaks: gitleaks
   sonar-scanner: sonar-scanner
   scan-dotnet: dotnet-sonar

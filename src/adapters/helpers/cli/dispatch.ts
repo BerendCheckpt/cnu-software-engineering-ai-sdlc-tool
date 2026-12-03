@@ -40,6 +40,7 @@ export async function dispatch(
     return {
       text: [...header, result.text].join("\n"),
       ...(picked || result.remember ? { remember: { ...result.remember, ...(picked ? { repo: picked.name } : {}) } } : {}),
+      ...(result.exitCode === undefined ? {} : { exitCode: result.exitCode }),
     };
   } catch (error) {
     if (session) app.progress.emit(command, "failed", errorMessage(error).split("\n")[0]);

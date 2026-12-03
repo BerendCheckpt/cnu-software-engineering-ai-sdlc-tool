@@ -48,7 +48,7 @@ describe("severities and the quality policy", () => {
   it("reads config/quality.yaml, and uses the defaults without it", () => {
     const shipped = loadQualityPolicy(path.resolve("config", "quality.yaml"));
     expect(shipped.maxFixAttempts).toBe(3);
-    expect(shipped.blocking([issue("MEDIUM")])).toEqual([]);
+    expect(shipped.blocking([issue("MEDIUM"), issue("LOW"), issue("INFO")]).map((f) => f.severity)).toEqual(["MEDIUM", "LOW"]);
     expect(loadQualityPolicy(path.join(tempDir(), "missing.yaml")).blocking([issue("HIGH")])).toHaveLength(1);
 
     const file = path.join(tempDir(), "quality.yaml");

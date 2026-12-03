@@ -6,7 +6,7 @@ import { toolFailure } from "../../../shared/helpers/process/toolFailure.js";
 import { hasDotnetProject } from "../../../shared/helpers/workspace/hasDotnetProject.js";
 
 /**
- * Restores npm and NuGet packages in a container that may reach the registries. Package install scripts are not
+ * Restores npm, NuGet and uv packages in a container that may reach the registries. Package install scripts are not
  * run (`--ignore-scripts`): they are code from the internet, and nothing in a clean-up needs them.
  */
 export class DependencyRestorer implements IDependencyRestorer {
@@ -18,6 +18,10 @@ export class DependencyRestorer implements IDependencyRestorer {
     }
     if (hasDotnetProject(workspace)) {
       await this.require("dotnet restore", this.runner.run("dotnet", ["restore"], workspace));
+    }
+    // Python: the locked packages into .venv, so mypy resolves the repository's imports (ADR 0014).
+    if (existsSync(path.join(workspace, "uv.lock"))) {
+      await this.require("uv sync", this.runner.run("uv", ["sync", "--frozen"], workspace));
     }
   }
 

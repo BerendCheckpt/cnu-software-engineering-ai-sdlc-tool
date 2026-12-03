@@ -1,0 +1,51 @@
+---
+name: aisdlc-quality
+description: Zero-tolerance code analysis before anything is committed: linters first (Roslyn analyzers with the All rule set for .NET, ESLint with typescript-eslint for JavaScript/TypeScript, ruff and mypy through uv for Python), then SonarQube on what is left. Use before a commit or a pull request, after a fix, in migrations and clean-ups, or when asked "is this clean", "run the linters", "run sonar", "check code quality", "can I commit this".
+---
+
+# aisdlc quality
+
+`aisdlc quality check` judges the working tree as it is now, uncommitted changes included, with zero tolerance:
+every finding blocks except INFO, from any tool. It never changes the repository: it copies the tracked and new,
+not-ignored files to a throw-away folder, restores packages there in a container, and runs every tool in a container.
+
+Run commands as `node "$AISDLC_HOME/dist/adapters/cli/main.js" <command>` (or `aisdlc <command>` when it is linked).
+
+## The check
+
+1. `aisdlc quality check [<folder>]` (the current folder by default). The exit code is 0 when the gate passed, 1
+   when it failed.
+2. Read the output from the top:
+   - `Quality gate: PASSED` — nothing blocks. Committing and opening a pull request are allowed, once the tests pass.
+   - `Quality gate: FAILED` — each line is `SEVERITY tool file:line [rule] message`. At most 60 findings are shown,
+     10 per file.
+   - `sonar: not run, an earlier stage is not clean` — SonarQube waits until the linters are clean. Fix the lint
+     findings first.
+   - `not seen: …` — a tool could not look at something (for example SonarQube hotspots without permission). The
+     gate fails until that is solved; tell the engineer, do not work around it.
+3. Fix every listed finding, the smallest change that removes it, in the order shown. Then run the check again.
+4. Repeat until it says PASSED.
+
+## Rules
+
+- **Never commit, push or open a pull request while the gate fails.** Tests must pass too.
+- **Never silence a finding**: no `eslint-disable`, `# noqa`, `# type: ignore`, `#pragma warning disable`,
+  `[SuppressMessage]`, `.editorconfig` severity changes, or rules switched off in a config. If a finding looks wrong,
+  stop and ask the engineer; a suppression is the engineer's decision, never the agent's.
+- Do not change the linter configuration or the aisdlc profiles to make a finding go away.
+- An `aisdlc/…-config-missing` finding (for example `aisdlc/eslint-config-missing`) means the repository has no
+  linter configuration yet: tell the engineer; the aisdlc profiles add it.
+- A tool error (`eslint failed: …`, `dotnet build failed: …`) is not a clean result. Report it; do not retry in a
+  loop.
+
+## What runs
+
+| Stage | Tool | Strictness |
+|---|---|---|
+| 1. lint | Roslyn analyzers (`dotnet build`) | `AnalysisMode=All`, `AnalysisLevel=latest-all`, code style enforced; warnings and errors block |
+| 1. lint | ESLint | the repository's flat config with typescript-eslint; every message blocks, warnings included |
+| 1. lint | ruff (via uv) | `--select ALL`; every diagnostic blocks |
+| 1. lint | mypy (via uv) | `--strict`, with the packages from `uv.lock` |
+| 2. sonar | SonarQube scanner | runs only after stage 1 is clean; every issue and hotspot to review blocks except INFO |
+
+Repository-level checks (Dependabot, GitHub code scanning) are outside this skill.

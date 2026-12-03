@@ -52,6 +52,17 @@ docker build -t aisdlc/gitleaks:1 config/runners/gitleaks
 ```bash
 docker build -t aisdlc/dotnet-sonar:1 config/runners/dotnet-sonar
 ```
+```bash
+docker build -t aisdlc/python:1 config/runners/python
+```
+
+Check a repository with zero tolerance: the linters first (Roslyn with the All rules, ESLint with typescript-eslint,
+ruff and mypy), then SonarQube ([ADR 0014](docs/adr/0014-zero-tolerance-linters-first.md)). The exit code is 1 while
+anything but INFO is open:
+
+```bash
+aisdlc quality check
+```
 
 The knowledge store is PostgreSQL 19 in a container ([ADR 0016](docs/adr/0016-postgresql-knowledge-store.md)).
 Start it once; it keeps running across restarts. The first time it writes `AISDLC_DATABASE_URL` to `.env`:

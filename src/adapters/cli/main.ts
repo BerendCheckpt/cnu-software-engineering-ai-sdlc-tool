@@ -69,8 +69,9 @@ async function main(): Promise<number> {
   // Each step shows up live on stderr while the command runs; the result goes to stdout.
   app.progress.attach(new TerminalProgress(process.stderr));
   try {
-    console.log((await dispatch(app, command, args, interactive ? askOnce : undefined, process.cwd())).text);
-    return 0;
+    const result = await dispatch(app, command, args, interactive ? askOnce : undefined, process.cwd());
+    console.log(result.text);
+    return result.exitCode ?? 0;
   } catch (error) {
     console.error(errorMessage(error));
     return 1;

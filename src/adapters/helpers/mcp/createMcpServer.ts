@@ -2,6 +2,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { DomainError } from "../../../domain/classes/errors/DomainError.js";
 import { errorMessage } from "../../../shared/helpers/errors/errorMessage.js";
+import { QualityRenderer } from "../../classes/render/QualityRenderer.js";
 import { TextRenderer } from "../../classes/render/TextRenderer.js";
 import type { App } from "../../types/composition/App.js";
 
@@ -16,7 +17,7 @@ interface ToolResult {
  * There is deliberately no tool to decide an approval, accept a solution or reopen an escalated one: those are
  * human decisions (ADR 0004, ADR 0010).
  */
-export function createMcpServer(app: App, renderer = new TextRenderer()): McpServer {
+export function createMcpServer(app: App, renderer = new TextRenderer(), qualityRenderer = new QualityRenderer()): McpServer {
   const server = new McpServer({ name: "aisdlc", version: "0.1.0" });
 
   server.registerTool("find_solutions", {
@@ -81,6 +82,15 @@ export function createMcpServer(app: App, renderer = new TextRenderer()): McpSer
     inputSchema: { solutionId: z.string().max(100), repository: z.string().max(100) },
   }, ({ solutionId, repository }) => run(async () =>
     renderer.evaluation(solutionId, repository, await app.evaluateSolution.execute(solutionId, repository))));
+
+  server.registerTool("run_quality", {
+    description: "Run linters, then SonarQube, on a linked repository. Fix every finding and rerun until it says PASSED.",
+    inputSchema: { repository: z.string().max(100) },
+  }, ({ repository }) => run(async () => {
+    const entry = (await app.linkRepository.list()).find((e) => e.name.toLowerCase() === repository.toLowerCase());
+    if (!entry) throw new DomainError(`${repository} is not a linked repository; ask the engineer to link it.`);
+    return qualityRenderer.result(await app.qualityCheck.execute(entry.path));
+  }));
 
   server.registerTool("revise_solution", {
     description: "Replace a draft's diff with your fixed version. diff is the whole change as a unified diff.",
