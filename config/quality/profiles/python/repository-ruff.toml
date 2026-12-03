@@ -1,0 +1,3 @@
+# The repository's ruff config: the aisdlc profile, plus any stricter settings this repository wants.
+# aisdlc's quality check runs ruff with the profile itself, so ignoring a rule here has no effect.
+extend = "ruff.aisdlc.toml"

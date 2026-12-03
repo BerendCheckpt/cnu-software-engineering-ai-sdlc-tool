@@ -1,0 +1,6 @@
+<!-- aisdlc .NET profile for the quality check (ADR 0014): adds the global analyzer config to every project. -->
+<Project>
+  <ItemGroup>
+    <GlobalAnalyzerConfigFiles Include="$(MSBuildThisFileDirectory)aisdlc.globalconfig" />
+  </ItemGroup>
+</Project>

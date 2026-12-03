@@ -5,9 +5,13 @@ import type { QualityGate } from "../../../domain/classes/quality/QualityGate.js
 import type { IDependencyRestorer } from "../../../ports/interfaces/cleanup/IDependencyRestorer.js";
 import type { ISandbox } from "../../../ports/interfaces/process/ISandbox.js";
 import type { IProgress } from "../../../ports/interfaces/progress/IProgress.js";
+import type { IProfileSource } from "../../../ports/interfaces/quality/IProfileSource.js";
 import type { IQualityRunFactory } from "../../../ports/interfaces/quality/IQualityRunFactory.js";
 import type { IWorkspaceSnapshot } from "../../../ports/interfaces/workspace/IWorkspaceSnapshot.js";
 import { AISDLC_DIR } from "../../../shared/constants/workspace/AISDLC_DIR.js";
+import { detectLanguages } from "../../../shared/helpers/workspace/detectLanguages.js";
+import { profilePath } from "../../../shared/helpers/workspace/profilePath.js";
+import { writeTextFile } from "../../../shared/helpers/workspace/writeTextFile.js";
 import type { QualityResult } from "../../interfaces/quality/QualityResult.js";
 
 /**
@@ -22,6 +26,7 @@ export class RunQualityCheck {
     private readonly sandbox: ISandbox,
     private readonly restorer: IDependencyRestorer,
     private readonly runs: IQualityRunFactory,
+    private readonly profiles: IProfileSource,
     private readonly gate: QualityGate,
     private readonly progress: IProgress,
   ) {}
@@ -47,6 +52,12 @@ export class RunQualityCheck {
     mkdirSync(path.join(workspace, AISDLC_DIR), { recursive: true });
     this.progress.emit("restore packages", "started");
     await this.restorer.restore(workspace);
+    // The aisdlc profiles go into the copy; the linters always run with them, whatever the repository configures.
+    for (const language of detectLanguages(workspace)) {
+      for (const file of this.profiles.profile(language).check) {
+        writeTextFile(path.join(workspace, profilePath(language, file.path)), file.content);
+      }
+    }
     const run = this.runs.forRun(id);
     try {
       this.progress.emit("quality stages", "started", "lint, then sonar");

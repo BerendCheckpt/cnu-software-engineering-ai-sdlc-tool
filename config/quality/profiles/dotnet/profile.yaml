@@ -1,0 +1,10 @@
+# The aisdlc .NET profile (ADR 0014): the "All" analyzer configuration, every diagnostic a warning.
+# check: placed in .aisdlc/profiles/dotnet/ of the checked copy; aisdlc.props is imported into every project of the
+#        build (CustomBeforeMicrosoftCommonProps), so the global analyzer config applies whatever the projects say.
+#        A repository .editorconfig cannot lower a severity unnoticed: the check reports that as a finding.
+# apply: repository path -> file in this folder, written when the repository lacks it.
+check: [aisdlc.globalconfig, aisdlc.props]
+apply:
+  Directory.Build.props: Directory.Build.props
+  aisdlc.globalconfig: aisdlc.globalconfig
+devDependencies: {}

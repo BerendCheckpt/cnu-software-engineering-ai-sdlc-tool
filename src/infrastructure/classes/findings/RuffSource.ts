@@ -5,6 +5,7 @@ import type { FindingCategory } from "../../../domain/types/cleanup/FindingCateg
 import type { IProcessRunner } from "../../../ports/interfaces/process/IProcessRunner.js";
 import type { ILinter } from "../../../ports/interfaces/quality/ILinter.js";
 import { toolFailure } from "../../../shared/helpers/process/toolFailure.js";
+import { profilePath } from "../../../shared/helpers/workspace/profilePath.js";
 import { workspaceRelative } from "../../helpers/findings/workspaceRelative.js";
 
 const PYTHON_PROJECT_FILES = ["pyproject.toml", "setup.py", "setup.cfg", "requirements.txt"];
@@ -24,14 +25,9 @@ function categoryOf(code: string | null): FindingCategory {
 }
 
 /**
- * File-mode rules cannot be judged here: on a Windows host every file reaches the Linux container through the bind
- * mount with the executable bit set, so EXE002 ("executable without a shebang") would fire on every file.
- */
-const FILE_MODE_RULES = "EXE002";
-
-/**
- * ruff with every rule selected (`--select ALL`, ADR 0014), in the Python runner without network. The repository's
- * own ignores still apply; step 4's profile check reports those. Every diagnostic is HIGH.
+ * ruff with the aisdlc profile (every rule, ADR 0014), in the Python runner without network. The repository's own
+ * ruff config and `# noqa` comments are ignored (`--config`, `--ignore-noqa`), so nothing can be switched off.
+ * Every diagnostic is HIGH.
  */
 export class RuffSource implements ILinter {
   readonly name = "ruff";
@@ -44,7 +40,7 @@ export class RuffSource implements ILinter {
 
   async collect(workspace: string): Promise<Finding[]> {
     const run = await this.runner.run("ruff",
-      ["check", "--select", "ALL", "--extend-ignore", FILE_MODE_RULES, "--output-format", "json", "."], workspace);
+      ["check", "--config", profilePath("python", "ruff.toml"), "--ignore-noqa", "--output-format", "json", "."], workspace);
     // 0: clean, 1: findings, 2: error.
     if (run.exitCode > 1 || !run.stdout.trim().startsWith("[")) throw new Error(toolFailure("ruff", run.stderr || run.stdout));
     return (JSON.parse(run.stdout) as RuffDiagnostic[]).map((d): Finding => ({
