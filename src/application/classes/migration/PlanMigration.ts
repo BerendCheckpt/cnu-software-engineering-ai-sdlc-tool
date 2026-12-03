@@ -157,7 +157,7 @@ export class PlanMigration {
         if (locations.length) steps.push({ heading: candidate.heading, docUrl: candidate.docUrl, locations, decision: "port" });
       }
     }
-    return { steps, tooCommon: [...tooCommon].sort() };
+    return { steps, tooCommon: [...tooCommon].sort((a, b) => a.localeCompare(b)) };
   }
 
   /** A `question` step when a candidate names only too-common terms and the repository uses one of them. */

@@ -35,7 +35,8 @@ export class ChatGateway {
 
   async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     try {
-      const url = new URL(req.url ?? "/", "http://gateway");
+      // Only the path is read; the base just makes a relative request URL parseable.
+      const url = new URL(req.url ?? "/", "https://gateway.invalid");
       if (req.method !== "POST" || url.pathname !== "/chat") {
         await this.forward(req, res, undefined);
         return;

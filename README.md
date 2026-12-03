@@ -23,7 +23,7 @@ Read [docs/architecture.md](docs/architecture.md) first, then the [ADRs](docs/ad
 
 ## Quick start
 
-Needs Node 22.13 or later, and git. `dotnet` is needed for the xUnit gate.
+Needs Node 26 LTS or later, git and Docker. `dotnet` is needed for the xUnit gate.
 
 ```bash
 npm ci
@@ -32,7 +32,25 @@ npm ci
 npm run build
 ```
 ```bash
+npm run lint
+```
+```bash
 npm test
+```
+
+Zero tolerance: a change is done only when `npm run lint` reports no problem, every test passes and the SonarQube
+quality gate passes with no open issue or hotspot to review.
+
+The gates run in Debian runner images that are built locally once:
+
+```bash
+docker build -t aisdlc/sonar-scanner:1 config/runners/sonar-scanner
+```
+```bash
+docker build -t aisdlc/gitleaks:1 config/runners/gitleaks
+```
+```bash
+docker build -t aisdlc/dotnet-sonar:1 config/runners/dotnet-sonar
 ```
 
 Install the `aisdlc` command, so it works from any folder (on Windows this adds `aisdlc.cmd` to npm's global folder):

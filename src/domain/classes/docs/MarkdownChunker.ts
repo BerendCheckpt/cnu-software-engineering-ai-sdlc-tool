@@ -1,7 +1,9 @@
 import type { DocChunk } from "../../interfaces/docs/DocChunk.js";
 import type { DocSource } from "../../interfaces/docs/DocSource.js";
 
-const HEADING = /^(#{1,3})\s+(.+?)\s*#*\s*$/;
+const MAX_HEADING_LEVEL = 3;
+
+const WHITESPACE = /\s/;
 
 const MAX_CHUNK_LINES = 60;
 
@@ -41,11 +43,10 @@ export class MarkdownChunker {
     };
 
     for (const line of markdown.split(/\r?\n/)) {
-      const match = HEADING.exec(line);
-      if (match?.[1] && match[2]) {
+      const parsed = MarkdownChunker.heading(line);
+      if (parsed) {
         flush();
-        const level = match[1].length;
-        const title = match[2];
+        const { level, title } = parsed;
         if (level <= 2) area = level === 2 ? title : undefined;
         heading = level === 3 && area ? `${area}${AREA_SEPARATOR}${title}` : title;
         // A `###` under a boilerplate `##` is boilerplate too.
@@ -56,6 +57,20 @@ export class MarkdownChunker {
     }
     flush();
     return chunks;
+  }
+
+  /**
+   * A `#`, `##` or `###` heading: the hashes, at least one space, then the title without trailing spaces and
+   * closing hashes. Plain string scanning, so a long line can never make it backtrack.
+   */
+  private static heading(line: string): { level: number; title: string } | undefined {
+    let level = 0;
+    while (line[level] === "#") level++;
+    if (level === 0 || level > MAX_HEADING_LEVEL || !WHITESPACE.test(line[level] ?? "")) return undefined;
+    let title = line.slice(level).trim();
+    while (title.endsWith("#")) title = title.slice(0, -1);
+    title = title.trimEnd();
+    return title ? { level, title } : undefined;
   }
 
   private isBoilerplate(title: string): boolean {

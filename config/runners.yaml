@@ -28,10 +28,12 @@ runners:
       DOTNET_NOLOGO: "1"
       DOTNET_CLI_TELEMETRY_OPTOUT: "1"
   gitleaks:
-    image: zricethezav/gitleaks:v8.24.0@sha256:2bcceac45179b3a91bff11a824d0fb952585b429e54fc928728b1d4d5c3e5176
+    # Built locally on Debian (the upstream image is Alpine): docker build -t aisdlc/gitleaks:1 config/runners/gitleaks
+    image: aisdlc/gitleaks:1
   sonar-scanner:
-    # Its cache is in the image's own home, so a new volume starts with the right owner.
-    image: sonarsource/sonar-scanner-cli:11.3@sha256:7462f132388135e32b948f8f18ff0db9ae28a87c6777f1df5b2207e04a6d7c5c
+    # Built locally on Debian: docker build -t aisdlc/sonar-scanner:1 config/runners/sonar-scanner
+    # Its cache is in the image's own home (SONAR_USER_HOME), so a new volume starts with the right owner.
+    image: aisdlc/sonar-scanner:1
     caches:
       aisdlc-sonar: /opt/sonar-scanner/.sonar
   dotnet-sonar:
