@@ -2,6 +2,7 @@ import { EvaluationResult } from "../../../domain/classes/evaluation/EvaluationR
 import { TextNormalizer } from "../../../domain/classes/knowledge/TextNormalizer.js";
 import { Solution } from "../../../domain/classes/solution/Solution.js";
 import type { Application } from "../../../domain/interfaces/knowledge/Application.js";
+import type { CorpusStatistics } from "../../../domain/interfaces/knowledge/CorpusStatistics.js";
 import type { Feedback } from "../../../domain/interfaces/knowledge/Feedback.js";
 import type { EvaluationKind } from "../../../domain/types/evaluation/EvaluationKind.js";
 import type { SolutionState } from "../../../domain/types/solution/SolutionState.js";
@@ -48,13 +49,35 @@ export class PostgresSolutionStore implements ISolutionStore {
     const rows = await this.db.query(
       `SELECT p.solution_id, p.normalized, ts_rank_cd(p.search, q) AS score
        FROM prompts p, to_tsquery('simple', $1) q
-       WHERE p.search @@ q ORDER BY score DESC, p.id LIMIT $2`,
+       WHERE p.search @@ q ORDER BY score DESC, p.id LIMIT $2`, // the lookup ranks with bm25; this only bounds the pool
       [query, limit]);
     return rows.map((r) => ({
       solutionId: String(r.solution_id),
       normalizedPrompt: String(r.normalized),
       relevance: Number(r.score),
     }));
+  }
+
+  async promptStatistics(terms: string[]): Promise<CorpusStatistics> {
+    const [corpus] = await this.db.query(
+      `SELECT count(*)::int AS documents,
+              coalesce(avg(cardinality(string_to_array(normalized, ' '))), 0)::float8 AS average
+       FROM prompts`);
+    const queries = [...new Set(terms)].flatMap((term) => {
+      const query = tsqueryAnyOf([term]);
+      return query ? [{ term, query }] : [];
+    });
+    const rows = queries.length
+      ? await this.db.query(
+        `SELECT t.term, (SELECT count(*)::int FROM prompts p WHERE p.search @@ to_tsquery('simple', t.query)) AS documents
+         FROM unnest($1::text[], $2::text[]) AS t(term, query)`,
+        [queries.map((q) => q.term), queries.map((q) => q.query)])
+      : [];
+    return {
+      documents: Number(corpus?.documents ?? 0),
+      averageLength: Number(corpus?.average ?? 0),
+      documentFrequency: new Map(rows.map((r) => [String(r.term), Number(r.documents)])),
+    };
   }
 
   async saveEvaluation(solutionId: string, result: EvaluationResult): Promise<void> {

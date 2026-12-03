@@ -36,17 +36,22 @@ PostgreSQL covers everything FTS5 gave us: ranked full-text search (`tsvector`, 
 - **+** One search model for prompts, docs and proofs; concurrent writers; ready to share as a server.
 - **+** The domain and application layers did not change, apart from awaiting the stores.
 - **−** Docker must run for aisdlc and for `npm test`. It already had to for the gates (ADR 0008).
-- **−** Ranking differs from FTS5's bm25: `ts_rank_cd` has no inverse document frequency. `LookupSolutions` uses
-  the rank for its "top leads the runner-up by 20%" rule, so the front door can answer less often. See the ranking
-  decision below.
+- **+** Front-door decisions no longer depend on any database's ranking; see the ranking decision below.
 - The `node:sqlite` reader stays only inside `SqliteKnowledgeCopier`, and goes once every engineer has migrated.
 
 ## Ranking for the front door
-`LookupSolutions` suggests without the model only when the best match leads the runner-up by 20% on `relevance`.
-Under FTS5 that was bm25, which weighs rare terms higher (inverse document frequency) and normalizes for length;
-`ts_rank_cd` does neither, so near-equal prompts score closer together and the front door may hand more prompts to
-the model. Every existing lookup, front-door and gateway test passes unchanged.
+`LookupSolutions` suggests without the model only when the best match overlaps the prompt by 0.6 (Dice) and leads
+the runner-up by 20% on relevance. Under FTS5 the relevance and the order were bm25, which weighs a term by how rare
+it is among the indexed prompts and normalizes for length. PostgreSQL's `ts_rank_cd` does neither.
 
-**Decision (engineer, 2026-12-03):** keep PostgreSQL's `ts_rank_cd`; no bm25 emulation. If benchmarks later show
-too few zero-token answers, the alternatives considered were: `ts_rank` with length normalization, bm25 computed in
-SQL from `ts_stat`, or a lead rule on the Dice overlap.
+Measured on 400 near-paraphrases of 15 stored prompts (`test/lookupBenchmark.test.ts`), feeding `ts_rank_cd` into
+the same rule changed 22 decisions (5.5%) compared with FTS5: 6 prompts FTS5 answered went to the model, and 16
+prompts FTS5 rightly handed to the model got a suggestion, typically when the prompt carried a rare word that
+belongs to another solution ("add unit test loop sonar" suggested the fix-loop test, not the Sonar retry).
+
+**Decision (engineer, 2026-12-03, replacing the earlier choice for `ts_rank_cd`):** the database only finds
+candidates (up to 100, by prefix match on the GIN index); the domain class `Bm25` ranks them and supplies the
+relevance, with FTS5's formula (k1 1.2, b 0.75, prefix matching, IDF floored at 1e-6) over corpus statistics from
+the store (`ISolutionStore.promptStatistics`: prompt count, mean length, document frequency per query term). The
+decision rule and its thresholds are unchanged. On the same 400 paraphrases it decides exactly as FTS5 did, and the
+test keeps it that way. Each lookup adds two small queries (statistics), and loads only the top three solutions.
