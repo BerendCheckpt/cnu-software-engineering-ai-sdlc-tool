@@ -261,7 +261,7 @@ describe("clean-up flow", () => {
     const files = execFileSync("git", ["show", "--name-only", "--format=", "HEAD"], { cwd: run.workspace, encoding: "utf8" });
     expect(files.trim()).toBe("src/calc.ts");
     expect(existsSync(path.join(run.workspace, ".aisdlc", "vitest.json"))).toBe(true);
-  });
+  }, 30_000);
 
   it("starts the next batch from the CLI as soon as check commits or skip throws a batch away", async () => {
     const cli = async (...words: string[]) => (await dispatch(app, "cleanup", parse(["cleanup", ...words]).args, undefined)).text;

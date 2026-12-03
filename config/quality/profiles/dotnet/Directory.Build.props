@@ -1,0 +1,14 @@
+<!-- aisdlc .NET profile (ADR 0014): the "All" analyzer configuration for every project in this repository.
+     learn.microsoft.com/dotnet/fundamentals/code-analysis/predefined-configurations -->
+<Project>
+  <PropertyGroup>
+    <AnalysisMode>All</AnalysisMode>
+    <AnalysisLevel>latest-all</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <GlobalAnalyzerConfigFiles Include="$(MSBuildThisFileDirectory)aisdlc.globalconfig" />
+  </ItemGroup>
+</Project>

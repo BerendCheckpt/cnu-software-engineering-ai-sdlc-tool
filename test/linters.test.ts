@@ -99,24 +99,15 @@ describe("EslintSource", () => {
   ]);
 
   it("applies to a folder with package.json only", () => {
-    const eslint = new EslintSource(new FakeRunner());
+    const eslint = new EslintSource(new FakeRunner(), []);
     expect(eslint.appliesTo(workspaceWith("package.json"))).toBe(true);
     expect(eslint.appliesTo(workspaceWith("pyproject.toml"))).toBe(false);
   });
 
-  it("reports a missing flat config as one HIGH finding without running ESLint", async () => {
-    const runner = new FakeRunner();
-    const findings = await new EslintSource(runner).collect(workspaceWith("package.json", ".eslintrc.json"));
-    expect(findings).toEqual([expect.objectContaining({
-      source: "eslint", rule: "aisdlc/eslint-config-missing", severity: "HIGH", file: "package.json",
-    })]);
-    expect(runner.calls).toEqual([]);
-  });
-
-  it("runs the repository's own ESLint without installing, and makes every message HIGH", async () => {
+  it("runs ESLint without installing, and makes every message HIGH", async () => {
     const workspace = workspaceWith("package.json", "eslint.config.mjs");
     const runner = new FakeRunner({ exitCode: 1, stdout: eslintOutput(workspace) });
-    const findings = await new EslintSource(runner).collect(workspace);
+    const findings = await new EslintSource(runner, []).collect(workspace);
 
     const call = defined(runner.calls[0], "eslint call");
     expect([call.command, call.cwd]).toEqual(["npx", workspace]);
@@ -136,14 +127,14 @@ describe("EslintSource", () => {
 
   it("returns nothing for a clean run", async () => {
     const workspace = workspaceWith("package.json", "eslint.config.js");
-    expect(await new EslintSource(new FakeRunner({ stdout: "[]" })).collect(workspace)).toEqual([]);
+    expect(await new EslintSource(new FakeRunner({ stdout: "[]" }), []).collect(workspace)).toEqual([]);
   });
 
   it("throws on a crash (exit 2) or output that is not JSON, so findings never look fixed", async () => {
     const workspace = workspaceWith("package.json", "eslint.config.ts");
-    await expect(new EslintSource(new FakeRunner({ exitCode: 2, stdout: "[]", stderr: "Oops! Something went wrong!" }))
+    await expect(new EslintSource(new FakeRunner({ exitCode: 2, stdout: "[]", stderr: "Oops! Something went wrong!" }), [])
       .collect(workspace)).rejects.toThrow(/eslint failed: Oops!/);
-    await expect(new EslintSource(new FakeRunner({ exitCode: 1, stdout: "npx: command not found" })).collect(workspace))
+    await expect(new EslintSource(new FakeRunner({ exitCode: 1, stdout: "npx: command not found" }), []).collect(workspace))
       .rejects.toThrow(/eslint failed: npx: command not found/);
   });
 });
@@ -165,14 +156,15 @@ describe("RuffSource", () => {
     expect(ruff.appliesTo(workspaceWith("package.json"))).toBe(false);
   });
 
-  it("selects every rule and maps codes to categories, every diagnostic HIGH", async () => {
+  it("runs with the aisdlc profile, ignores noqa, maps codes to categories, every diagnostic HIGH", async () => {
     const workspace = workspaceWith("pyproject.toml");
     const runner = new FakeRunner({ exitCode: 1, stdout: ruffOutput });
     const findings = await new RuffSource(runner).collect(workspace);
 
     const call = defined(runner.calls[0], "ruff call");
     expect(call.command).toBe("ruff");
-    expect(call.args).toEqual(["check", "--select", "ALL", "--extend-ignore", "EXE002", "--output-format", "json", "."]);
+    expect(call.args).toEqual(["check", "--config", ".aisdlc/profiles/python/ruff.toml", "--ignore-noqa",
+      "--output-format", "json", "."]);
     expect(call.cwd).toBe(workspace);
     expect(findings.map((f) => [f.rule, f.category, f.severity, f.file, f.line])).toEqual([
       ["S105", "security", "HIGH", "app/a.py", 2],
@@ -213,14 +205,15 @@ describe("MypySource", () => {
     "not json, just a stray line",
   ].join("\r\n");
 
-  it("runs strict without --python-executable when there is no .venv, errors HIGH and notes INFO", async () => {
+  it("runs strict with the aisdlc profile, without --python-executable when there is no .venv, errors HIGH and notes INFO", async () => {
     const workspace = workspaceWith("pyproject.toml");
     const runner = new FakeRunner({ exitCode: 1, stdout: mypyOutput });
     const findings = await new MypySource(runner).collect(workspace);
 
     const call = defined(runner.calls[0], "mypy call");
     expect(call.command).toBe("mypy");
-    expect(call.args).toContain("--strict");
+    expect(call.args).toEqual(["--config-file", ".aisdlc/profiles/python/mypy.ini", "--strict", "--output", "json",
+      "--no-error-summary", "."]);
     expect(call.args).not.toContain("--python-executable");
     expect(findings.map((f) => [f.rule, f.category, f.severity, f.file, f.line])).toEqual([
       ["no-untyped-def", "bug", "HIGH", "app/a.py", 3],
@@ -271,7 +264,9 @@ describe("DotnetAnalyzerSource", () => {
     const call = defined(runner.calls[0], "dotnet call");
     expect(call.command).toBe("dotnet");
     expect(call.args).toEqual(expect.arrayContaining(["build", "--no-restore", "-p:AnalysisMode=All",
-      "-p:AnalysisLevel=latest-all", "-p:EnforceCodeStyleInBuild=true", "-p:TreatWarningsAsErrors=false"]));
+      "-p:AnalysisLevel=latest-all", "-p:EnforceCodeStyleInBuild=true", "-p:TreatWarningsAsErrors=false",
+      "-p:RunAnalyzers=true", "-p:EnableNETAnalyzers=true",
+      "-p:CustomBeforeMicrosoftCommonProps=/work/.aisdlc/profiles/dotnet/aisdlc.props"]));
     expect(findings.map((f) => [f.source, f.rule, f.category, f.severity, f.file, f.line])).toEqual([
       ["roslyn", "CA1822", "maintainability", "MEDIUM", "src/A.cs", 12],
       ["roslyn", "CA5350", "security", "MEDIUM", "src/A.cs", 20],

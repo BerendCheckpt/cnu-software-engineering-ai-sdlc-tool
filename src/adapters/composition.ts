@@ -29,6 +29,7 @@ import { CrystallizeFolders } from "../application/classes/migration/Crystallize
 import { CrystallizeMigration } from "../application/classes/migration/CrystallizeMigration.js";
 import { PlanMigration } from "../application/classes/migration/PlanMigration.js";
 import { RequestCrystallization } from "../application/classes/migration/RequestCrystallization.js";
+import { ApplyProfiles } from "../application/classes/quality/ApplyProfiles.js";
 import { RunQualityCheck } from "../application/classes/quality/RunQualityCheck.js";
 import { SonarFixLoop } from "../application/classes/quality/SonarFixLoop.js";
 import { BrowseCode } from "../application/classes/repository/BrowseCode.js";
@@ -66,6 +67,7 @@ import { ExecFileRunner } from "../infrastructure/classes/process/ExecFileRunner
 import { RunnerCatalog } from "../infrastructure/classes/process/RunnerCatalog.js";
 import { ProgressHub } from "../infrastructure/classes/progress/ProgressHub.js";
 import { ContainerQualityRunFactory } from "../infrastructure/classes/quality/ContainerQualityRunFactory.js";
+import { FileProfileSource } from "../infrastructure/classes/quality/FileProfileSource.js";
 import { GitWorkingTreeSnapshot } from "../infrastructure/classes/workspace/GitWorkingTreeSnapshot.js";
 import type { IQualityRunFactory } from "../ports/interfaces/quality/IQualityRunFactory.js";
 import { SessionLog } from "../infrastructure/classes/progress/SessionLog.js";
@@ -107,6 +109,7 @@ export function appPaths(home = process.env.AISDLC_HOME ?? PACKAGE_ROOT): AppPat
     cleanupPolicy: path.join(home, "config", "cleanup.yaml"),
     noise: path.join(home, "config", "noise.yaml"),
     quality: path.join(home, "config", "quality.yaml"),
+    profiles: path.join(home, "config", "quality", "profiles"),
     runners: path.join(home, "config", "runners.yaml"),
     history: path.join(home, "work", "shell-history.txt"),
     sessions: path.join(home, "work", "sessions"),
@@ -135,6 +138,7 @@ export function createApp(paths: AppPaths = appPaths(), options: AppOptions = {}
   const fixLoops = new PostgresFixLoopStore(db);
   // One loop for every task that is scanned: a solution's eval and a clean-up batch's check (ADR 0010).
   const qualityPolicy = loadQualityPolicy(paths.quality);
+  const profiles = new FileProfileSource(paths.profiles);
   const fixLoop = new SonarFixLoop(fixLoops, qualityPolicy, new EscalationReportWriter(),
     options.issueTracker ?? new GhIssueTracker(runner, paths.home), path.join(paths.work, "escalations"));
   const prepareWorkspace = new PrepareWorkspace(paths.work, solutions, mirror);
@@ -191,7 +195,8 @@ export function createApp(paths: AppPaths = appPaths(), options: AppOptions = {}
     progress,
     sessionLog,
     qualityCheck: new RunQualityCheck(paths.work, new GitWorkingTreeSnapshot(runner), parts.sandbox, parts.restorer,
-      parts.qualityRuns ?? NO_QUALITY_RUNS, new QualityGate(qualityPolicy), progress),
+      parts.qualityRuns ?? NO_QUALITY_RUNS, profiles, new QualityGate(qualityPolicy), progress),
+    applyProfiles: new ApplyProfiles(profiles),
     startDatabase: new StartDatabase(
       options.databaseServer ?? new DockerPostgresServer(runner, "aisdlc-postgres", "aisdlc-pgdata"),
       new EnvFileSettings(path.join(paths.home, ".env"))),
@@ -243,7 +248,7 @@ function containerParts(paths: AppPaths, host: ExecFileRunner): CleanupParts {
     restorer: new DependencyRestorer(online),
     gates: new ContainerGateFactory({ offline, online, scanner }, sonar),
     formatters: [new DotnetFormatter(offline), new EslintFormatter(offline)],
-    qualityRuns: new ContainerQualityRunFactory({ offline, online, scanner }, sonar),
+    qualityRuns: new ContainerQualityRunFactory({ offline, online, scanner }, sonar, new FileProfileSource(paths.profiles)),
   };
 }
 

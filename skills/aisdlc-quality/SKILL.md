@@ -33,19 +33,32 @@ Run commands as `node "$AISDLC_HOME/dist/adapters/cli/main.js" <command>` (or `a
   `[SuppressMessage]`, `.editorconfig` severity changes, or rules switched off in a config. If a finding looks wrong,
   stop and ask the engineer; a suppression is the engineer's decision, never the agent's.
 - Do not change the linter configuration or the aisdlc profiles to make a finding go away.
-- An `aisdlc/…-config-missing` finding (for example `aisdlc/eslint-config-missing`) means the repository has no
-  linter configuration yet: tell the engineer; the aisdlc profiles add it.
+- The linters always run with the aisdlc profile; the repository's own config can only add rules. Suppressions do
+  not work and are reported themselves (`aisdlc/pragma-suppression`, `aisdlc/suppress-message`, `aisdlc/type-ignore`,
+  `aisdlc/nowarn`, `aisdlc/severity-lowered`): fix the code, and leave removing an existing suppression's reason to
+  the engineer if it is not obvious.
+- `aisdlc/eslint-packages-missing`: tell the engineer to run `aisdlc quality profile apply` and `npm install`.
 - A tool error (`eslint failed: …`, `dotnet build failed: …`) is not a clean result. Report it; do not retry in a
   loop.
+
+## Profiles
+
+The rules come from the aisdlc profiles in `config/quality/profiles/<dotnet|typescript|python>/`, managed by the
+developers. To make a repository's own config, IDE and local runs match:
+
+- `aisdlc quality profile diff [<folder>]` — what is missing (`-`), identical (`=`) or different (`!`).
+- `aisdlc quality profile apply [<folder>]` — writes only what is missing; never overwrites. Show the engineer the
+  result, and for a changed package.json tell them to run `npm install`. Do not commit for them.
 
 ## What runs
 
 | Stage | Tool | Strictness |
 |---|---|---|
-| 1. lint | Roslyn analyzers (`dotnet build`) | `AnalysisMode=All`, `AnalysisLevel=latest-all`, code style enforced; warnings and errors block |
-| 1. lint | ESLint | the repository's flat config with typescript-eslint; every message blocks, warnings included |
-| 1. lint | ruff (via uv) | `--select ALL`; every diagnostic blocks |
-| 1. lint | mypy (via uv) | `--strict`, with the packages from `uv.lock` |
+| 1. lint | Roslyn analyzers (`dotnet build`) | `AnalysisMode=All`, `AnalysisLevel=latest-all`, the profile's global analyzer config (every diagnostic a warning, code style included); warnings and errors block |
+| 1. lint | ESLint | the profile (typescript-eslint strict and stylistic) plus the repository's own config; inline disables ignored; every message blocks |
+| 1. lint | ruff (via uv) | the profile (every rule), `# noqa` ignored; every diagnostic blocks |
+| 1. lint | mypy (via uv) | the profile (strict), with the packages from `uv.lock` |
+| 1. lint | profile check | lowered severities, `<NoWarn>`, `#pragma warning disable`, `[SuppressMessage]`, `# type: ignore` |
 | 2. sonar | SonarQube scanner | runs only after stage 1 is clean; every issue and hotspot to review blocks except INFO |
 
 Repository-level checks (Dependabot, GitHub code scanning) are outside this skill.

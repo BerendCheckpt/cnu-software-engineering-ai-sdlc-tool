@@ -1,3 +1,4 @@
+import type { IProfileSource } from "../../../ports/interfaces/quality/IProfileSource.js";
 import type { IQualityRunFactory } from "../../../ports/interfaces/quality/IQualityRunFactory.js";
 import type { QualityRun } from "../../../ports/interfaces/quality/QualityRun.js";
 import type { GateRunners } from "../../interfaces/cleanup/GateRunners.js";
@@ -6,6 +7,7 @@ import { SonarScannerEvaluator } from "../evaluation/SonarScannerEvaluator.js";
 import { DotnetAnalyzerSource } from "../findings/DotnetAnalyzerSource.js";
 import { EslintSource } from "../findings/EslintSource.js";
 import { MypySource } from "../findings/MypySource.js";
+import { ProfileOverrideSource } from "../findings/ProfileOverrideSource.js";
 import { RuffSource } from "../findings/RuffSource.js";
 import { ScannedSonarSource } from "../findings/ScannedSonarSource.js";
 import { SonarIssueSource } from "../findings/SonarIssueSource.js";
@@ -16,7 +18,11 @@ import { StagedFindingSource } from "../findings/StagedFindingSource.js";
  * SonarQube scan into a project of its own, which is deleted again afterwards.
  */
 export class ContainerQualityRunFactory implements IQualityRunFactory {
-  constructor(private readonly runners: GateRunners, private readonly sonar: SonarClient) {}
+  constructor(
+    private readonly runners: GateRunners,
+    private readonly sonar: SonarClient,
+    private readonly profiles: IProfileSource,
+  ) {}
 
   forRun(id: string): QualityRun {
     const projectKey = `aisdlc-quality-${id}`;
@@ -24,7 +30,13 @@ export class ContainerQualityRunFactory implements IQualityRunFactory {
     const source = new StagedFindingSource([
         {
           name: "lint",
-          sources: [new DotnetAnalyzerSource(offline), new EslintSource(offline), new RuffSource(offline), new MypySource(offline)],
+          sources: [
+            new DotnetAnalyzerSource(offline),
+            new EslintSource(offline, Object.keys(this.profiles.profile("typescript").devDependencies)),
+            new RuffSource(offline),
+            new MypySource(offline),
+            new ProfileOverrideSource(),
+          ],
         },
         {
           name: "sonar",

@@ -1,0 +1,12 @@
+# aisdlc Python profile (ADR 0014): every ruff rule. Managed in aisdlc config/quality/profiles/python.
+extend-exclude = [".aisdlc", ".venv"]
+
+[lint]
+select = ["ALL"]
+ignore = [
+  # Pairs ruff cannot apply together; the other rule of each pair stays on (D211, D212).
+  "D203",
+  "D213",
+  # File modes: through a Windows bind mount every file looks executable to the Linux container.
+  "EXE002",
+]

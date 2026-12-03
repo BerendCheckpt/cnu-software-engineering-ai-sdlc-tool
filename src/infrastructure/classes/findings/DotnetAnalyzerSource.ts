@@ -4,15 +4,19 @@ import type { IProcessRunner } from "../../../ports/interfaces/process/IProcessR
 import type { ILinter } from "../../../ports/interfaces/quality/ILinter.js";
 import { toolFailure } from "../../../shared/helpers/process/toolFailure.js";
 import { hasDotnetProject } from "../../../shared/helpers/workspace/hasDotnetProject.js";
+import { profilePath } from "../../../shared/helpers/workspace/profilePath.js";
+import { MOUNT } from "../../constants/process/MOUNT.js";
 import { parseMsbuildDiagnostic } from "../../helpers/findings/parseMsbuildDiagnostic.js";
 import { workspaceRelative } from "../../helpers/findings/workspaceRelative.js";
 
 /**
  * The "All" predefined configuration (learn.microsoft.com/dotnet/fundamentals/code-analysis/predefined-configurations),
- * forced from the command line so a repository cannot switch it off in its project files (ADR 0014).
+ * forced from the command line so a repository cannot switch it off in its project files (ADR 0014). The aisdlc
+ * profile's props file is imported into every project and adds its global analyzer config (every diagnostic a warning).
  */
 const ALL_RULES = ["-p:AnalysisMode=All", "-p:AnalysisLevel=latest-all", "-p:EnforceCodeStyleInBuild=true",
-  "-p:TreatWarningsAsErrors=false"];
+  "-p:TreatWarningsAsErrors=false", "-p:RunAnalyzers=true", "-p:EnableNETAnalyzers=true",
+  `-p:CustomBeforeMicrosoftCommonProps=${MOUNT}/${profilePath("dotnet", "aisdlc.props")}`];
 
 /** Security rules: CA2100, CA21xx/CA23xx deserialization, CA3xxx and CA5xxx. */
 function categoryOf(code: string): FindingCategory {

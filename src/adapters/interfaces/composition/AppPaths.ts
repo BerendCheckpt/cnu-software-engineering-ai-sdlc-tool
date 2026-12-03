@@ -11,6 +11,8 @@ export interface AppPaths {
   cleanupPolicy: string;
   noise: string;
   quality: string;
+  /** The linter profiles developers manage: config/quality/profiles/<language>/ (ADR 0014). */
+  profiles: string;
   runners: string;
   /** The interactive session's command history. */
   history: string;

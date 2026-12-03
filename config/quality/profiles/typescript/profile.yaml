@@ -1,0 +1,13 @@
+# The aisdlc JavaScript/TypeScript profile (ADR 0014). Developers manage it here.
+# check: placed in .aisdlc/profiles/typescript/ of the checked copy; `quality check` always lints with it, and also
+#        with the repository's own flat config, so a repository can add rules but never remove them.
+# apply: what `quality profile apply` writes into a repository that lacks it: repository path -> file in this folder.
+# devDependencies: what the profile needs in the repository, pinned; apply adds the missing ones to package.json.
+check: [eslint.config.mjs]
+apply:
+  eslint.config.aisdlc.mjs: eslint.config.mjs
+  eslint.config.mjs: repository-eslint.config.mjs
+devDependencies:
+  "@eslint/js": "10.0.1"
+  eslint: "10.16.0"
+  typescript-eslint: "8.74.0"

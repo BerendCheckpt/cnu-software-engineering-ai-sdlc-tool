@@ -64,6 +64,14 @@ anything but INFO is open:
 aisdlc quality check
 ```
 
+The linters always run with the aisdlc profiles in `config/quality/profiles/`, which developers manage there; a
+repository's own config can only add rules. To give a repository the profile files (and the pinned ESLint packages)
+it is missing, for its IDE and local runs:
+
+```bash
+aisdlc quality profile apply
+```
+
 The knowledge store is PostgreSQL 19 in a container ([ADR 0016](docs/adr/0016-postgresql-knowledge-store.md)).
 Start it once; it keeps running across restarts. The first time it writes `AISDLC_DATABASE_URL` to `.env`:
 

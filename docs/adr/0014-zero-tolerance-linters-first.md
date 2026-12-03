@@ -36,9 +36,32 @@ standalone Claude Code skill, inside migrations and clean-ups, and in the CLI.
   #22 tracks choosing Node per repository). A new Debian runner `aisdlc/python:1` holds Python 3.13, uv, ruff and
   mypy at pinned versions. `dotnet11` (the Ubuntu-based .NET 11 SDK image) joins `dotnet9` and `dotnet10`.
 
+## Profiles (step 4)
+Developers manage one profile per language in `config/quality/profiles/<dotnet|typescript|python>/`, described by
+its `profile.yaml` (`check`, `apply`, `devDependencies`). `IProfileSource` reads them, so an organization-level
+source can replace the folder later without other changes.
+
+- **A repository can only tighten** (engineer's decision, 2026-12-03): the check always runs the linters *with the
+  profile*, whatever the repository configures. The profile's `check` files go into `.aisdlc/profiles/<language>/`
+  of the checked copy.
+  - ESLint runs with the profile and `--no-inline-config` (eslint-disable comments do not count), and also with the
+    repository's own flat config; the findings are combined. Missing profile packages are a blocking finding.
+  - ruff runs with the profile and `--ignore-noqa`; mypy with the profile's strict config.
+  - Roslyn gets the profile's global analyzer config (every diagnostic at least a warning, code style included)
+    through `CustomBeforeMicrosoftCommonProps`, plus `RunAnalyzers` and `EnableNETAnalyzers` forced on.
+- **Where a tool cannot be overruled**, `ProfileOverrideSource` reports it as a blocking finding: an `.editorconfig`
+  or `.globalconfig` that lowers a severity (none, silent, suggestion, default), `<NoWarn>` in a project file, and
+  `#pragma warning disable`, `[SuppressMessage]` and `# type: ignore` in code. A suppression is the engineer's
+  decision; it stays visible until the engineer removes it.
+- **`aisdlc quality profile diff | apply`**: compares a repository with its languages' profiles and writes only what
+  is missing (profile files, pinned devDependencies in package.json). Files or versions that differ are listed, never
+  overwritten. The applied `eslint.config.mjs` and `ruff.toml` extend the profile, so local runs and IDEs match the
+  check.
+
 ## Consequences
 - **+** The same deterministic gate for the CLI, the skill, the harness (MCP) and, in step 5, clean-ups and migrations.
 - **+** A small model gets at most 60 findings, 10 per file, and is told SonarQube waits for clean lint.
 - **−** MEDIUM and LOW SonarQube findings now block solutions and clean-up batches too (they were only reported).
-- **−** Repositories need a linter configuration; step 4 adds managed profiles and a check that a repository only
-  tightens them.
+- **−** A JavaScript/TypeScript repository needs the profile's ESLint packages as devDependencies;
+  `quality profile apply` adds them, and `npm install` updates the lock.
+- **−** Existing suppressions (`#pragma`, `[SuppressMessage]`, `# type: ignore`, `<NoWarn>`) now block until removed.

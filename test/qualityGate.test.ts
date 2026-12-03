@@ -20,6 +20,7 @@ import { ScannedSonarSource } from "../src/infrastructure/classes/findings/Scann
 import { StagedFindingSource } from "../src/infrastructure/classes/findings/StagedFindingSource.js";
 import { ExecFileRunner } from "../src/infrastructure/classes/process/ExecFileRunner.js";
 import { ContainerQualityRunFactory } from "../src/infrastructure/classes/quality/ContainerQualityRunFactory.js";
+import { FileProfileSource } from "../src/infrastructure/classes/quality/FileProfileSource.js";
 import { GitWorkingTreeSnapshot } from "../src/infrastructure/classes/workspace/GitWorkingTreeSnapshot.js";
 import { loadQualityPolicy } from "../src/infrastructure/helpers/quality/loadQualityPolicy.js";
 import type { IFindingSource } from "../src/ports/interfaces/cleanup/IFindingSource.js";
@@ -221,20 +222,21 @@ describe("ContainerQualityRunFactory", () => {
     return { urls, client: new SonarClient({ hostUrl: "http://sonar.test", token: "t" }, http) };
   };
   const runner: IProcessRunner = { run: () => Promise.resolve({ exitCode: 0, stdout: "", stderr: "" }) };
+  const profiles = new FileProfileSource(path.resolve("config", "quality", "profiles"));
 
   it("deletes no SonarQube project when the sonar stage did not run", async () => {
     const { urls, client } = sonarServer();
-    const run = new ContainerQualityRunFactory({ offline: runner, online: runner, scanner: runner }, client).forRun("abc");
+    const run = new ContainerQualityRunFactory({ offline: runner, online: runner, scanner: runner }, client, profiles).forRun("abc");
     const workspace = tempDir();
     writeFileSync(path.join(workspace, "package.json"), "{}");
-    expect((await run.source.collect(workspace)).map((f) => f.rule)).toEqual(["aisdlc/eslint-config-missing"]);
+    expect((await run.source.collect(workspace)).map((f) => f.rule)).toEqual(["aisdlc/eslint-packages-missing"]);
     expect(await run.release()).toBeUndefined();
     expect(urls).toEqual([]);
   });
 
   it("deletes the run's own project after a scan", async () => {
     const { urls, client } = sonarServer();
-    const run = new ContainerQualityRunFactory({ offline: runner, online: runner, scanner: runner }, client).forRun("abc");
+    const run = new ContainerQualityRunFactory({ offline: runner, online: runner, scanner: runner }, client, profiles).forRun("abc");
     expect(await run.source.collect(tempDir())).toEqual([]);
     expect(run.source.report().map((r) => r.ran)).toEqual([true, true]);
     expect(await run.release()).toBeUndefined();
@@ -325,7 +327,8 @@ describe("RunQualityCheck", () => {
       },
     };
     const check = new RunQualityCheck(work, snapshot, { ensureAvailable: () => Promise.resolve() },
-      { restore: () => Promise.resolve() }, runs, new QualityGate(zeroTolerance()),
+      { restore: () => Promise.resolve() }, runs, new FileProfileSource(path.resolve("config", "quality", "profiles")),
+      new QualityGate(zeroTolerance()),
       { emit: (step, status) => { log.steps.push(`${step}:${status}`); } });
     return { check, log, work };
   };

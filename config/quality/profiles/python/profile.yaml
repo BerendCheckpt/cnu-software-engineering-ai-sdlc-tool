@@ -1,0 +1,9 @@
+# The aisdlc Python profile (ADR 0014), run through uv. Developers manage it here.
+# check: placed in .aisdlc/profiles/python/ of the checked copy; ruff and mypy always run with it (`--ignore-noqa`).
+# apply: repository path -> file in this folder, written when the repository lacks it.
+check: [ruff.toml, mypy.ini]
+apply:
+  ruff.aisdlc.toml: ruff.toml
+  ruff.toml: repository-ruff.toml
+  mypy.ini: mypy.ini
+devDependencies: {}
