@@ -30,7 +30,7 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
-    "@types/node": "26.6.6",
+    "@types/node": "26.6.11",
     "@types/pg": "8.23.1",
     "@types/turndown": "5.0.6",
     "@typescript/typescript6": "6.0.2",
