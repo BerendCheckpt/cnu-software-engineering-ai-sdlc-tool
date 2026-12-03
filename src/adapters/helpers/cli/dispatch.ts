@@ -25,10 +25,10 @@ export async function dispatch(
   if (!handler) throw new CommandError(`Unknown command ${command}.\n${usage()}`);
   if (HUMAN_DECISIONS.has(handler.name)) {
     if (!ask) throw new CommandError(`${command} needs a person at an interactive terminal. Run it yourself, not through an agent.`);
-    const answer = await ask(`${command} ${describe(app, handler.name, args)}? [y/N] `);
+    const answer = await ask(`${command} ${await describe(app, handler.name, args)}? [y/N] `);
     if (answer.trim().toLowerCase() !== "y") throw new CommandError("Nothing was changed.");
   }
-  const session = beginSession(app, command, args);
+  const session = await beginSession(app, command, args);
   try {
     const picked = cwd ? await pickRepository(app, command, args, cwd) : undefined;
     const raw = await handler.run(app, args);
@@ -52,7 +52,7 @@ export async function dispatch(
  * Code session passes its own), or `cleanup-<run_id>-DD-MM-YYYY-HHmmss` with the time of the run's branch, so every
  * command of one run reports to the same session. Other commands report no steps.
  */
-function beginSession(app: App, command: string, args: ParsedArgs): string | undefined {
+async function beginSession(app: App, command: string, args: ParsedArgs): Promise<string | undefined> {
   if (command !== "cleanup") return undefined;
   const [action, runId] = args.positionals;
   let id = action === "analyze" ? undefined : runId;
@@ -62,7 +62,7 @@ function beginSession(app: App, command: string, args: ParsedArgs): string | und
     id = args.options["run-id"] = newRunId();
     args.options["run-at"] = now.toISOString();
   } else if (id) {
-    stamp = runStamp(app, id);
+    stamp = await runStamp(app, id);
   }
   const name = sessionName(command, { given: args.options.session, runId: id, stamp }, now);
   app.progress.begin(name);
@@ -70,9 +70,9 @@ function beginSession(app: App, command: string, args: ParsedArgs): string | und
 }
 
 /** The time part of a run's branch, `cleanup/<stamp>`; none for a run that does not exist. */
-function runStamp(app: App, runId: string): string | undefined {
+async function runStamp(app: App, runId: string): Promise<string | undefined> {
   try {
-    return app.cleanup.status.execute(runId).run.branch.replace(/^cleanup\//, "");
+    return (await app.cleanup.status.execute(runId)).run.branch.replace(/^cleanup\//, "");
   } catch {
     return undefined;
   }
@@ -97,9 +97,9 @@ async function pickRepository(app: App, command: string, args: ParsedArgs, cwd: 
   return entry;
 }
 
-function describe(app: App, command: string, args: ParsedArgs): string {
+async function describe(app: App, command: string, args: ParsedArgs): Promise<string> {
   const id = args.positionals[0] ?? "";
   if (command === "reopen") return `solution ${id}: hand it back to the model as a draft`;
-  const approval = app.approvals.get(id);
+  const approval = await app.approvals.get(id);
   return approval ? `${approval.kind} ${approval.target}: ${approval.reason}` : id;
 }

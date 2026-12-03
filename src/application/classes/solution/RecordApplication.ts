@@ -6,8 +6,8 @@ import { requireSolution } from "../../helpers/solution/requireSolution.js";
 export class RecordApplication {
   constructor(private readonly store: ISolutionStore) {}
 
-  execute(application: Application): void {
-    requireSolution(this.store, application.solutionId);
-    this.store.saveApplication(application);
+  async execute(application: Application): Promise<void> {
+    await requireSolution(this.store, application.solutionId);
+    await this.store.saveApplication(application);
   }
 }

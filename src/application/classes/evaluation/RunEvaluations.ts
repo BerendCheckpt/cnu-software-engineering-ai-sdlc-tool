@@ -37,9 +37,9 @@ export class RunEvaluations {
   }
 
   async execute(solutionId: string, repository: string): Promise<EvaluationOutcome> {
-    const solution = requireSolution(this.store, solutionId);
+    const solution = await requireSolution(this.store, solutionId);
     if (solution.state === "escalated") {
-      const where = this.fixLoop.current(subjectOf(solution.id))?.escalation ?? "see the work folder";
+      const where = (await this.fixLoop.current(subjectOf(solution.id)))?.escalation ?? "see the work folder";
       throw new DomainError(`Solution ${solution.id} was escalated to a human (${where}). ` +
         `Stop here; a human hands it back with: aisdlc reopen ${solution.id}`);
     }
@@ -65,7 +65,7 @@ export class RunEvaluations {
 
     for (const result of results) {
       try {
-        this.store.saveEvaluation(solution.id, result);
+        await this.store.saveEvaluation(solution.id, result);
       } catch (error) {
         console.error(`The ${result.kind} result of ${solution.id} was not saved: ${errorMessage(error)}`);
       }
@@ -88,7 +88,7 @@ export class RunEvaluations {
       }));
       if (loop.kind === "clean") solution.moveTo("evaluated");
       if (loop.kind === "escalated") solution.moveTo("escalated");
-      if (loop.kind !== "fix-required") this.store.save(solution);
+      if (loop.kind !== "fix-required") await this.store.save(solution);
     }
     return { results, loop, blocking: withCode(workspace, blocking), reported: withCode(workspace, reported), problems, limitations };
   }

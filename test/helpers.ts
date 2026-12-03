@@ -1,14 +1,15 @@
 import { execFileSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import type { DatabaseSync } from "node:sqlite";
+import { inject } from "vitest";
 import { SonarFixLoop } from "../src/application/classes/quality/SonarFixLoop.js";
 import type { DocSource } from "../src/domain/interfaces/docs/DocSource.js";
 import { QualityPolicy } from "../src/domain/classes/quality/QualityPolicy.js";
+import { PostgresDatabase } from "../src/infrastructure/classes/postgres/PostgresDatabase.js";
+import { PostgresFixLoopStore } from "../src/infrastructure/classes/postgres/PostgresFixLoopStore.js";
 import { EscalationReportWriter } from "../src/infrastructure/classes/reporting/EscalationReportWriter.js";
-import { openDatabase } from "../src/infrastructure/helpers/sqlite/openDatabase.js";
-import { SqliteFixLoopStore } from "../src/infrastructure/classes/sqlite/SqliteFixLoopStore.js";
 import type { IDocFetcher } from "../src/ports/interfaces/docs/IDocFetcher.js";
 import type { IIssueTracker } from "../src/ports/interfaces/quality/IIssueTracker.js";
 import type { IRepoMirror } from "../src/ports/interfaces/repository/IRepoMirror.js";
@@ -68,9 +69,17 @@ export class FakeIssueTracker implements IIssueTracker {
   }
 }
 
-/** A fix loop on its own in-memory store: BLOCKER and HIGH block, MEDIUM is reported. */
-export function fixLoopFor(options: { maxFixAttempts?: number; tracker?: IIssueTracker; db?: DatabaseSync } = {}): SonarFixLoop {
-  return new SonarFixLoop(new SqliteFixLoopStore(options.db ?? openDatabase(":memory:")),
+/**
+ * A knowledge store of its own: a fresh schema in the run's PostgreSQL container (test/postgres.setup.ts), so
+ * tests never see each other's rows. It connects on first use.
+ */
+export function testDatabase(): PostgresDatabase {
+  return new PostgresDatabase(inject("databaseUrl"), `t_${randomBytes(8).toString("hex")}`);
+}
+
+/** A fix loop on its own store: BLOCKER and HIGH block, MEDIUM is reported. */
+export function fixLoopFor(options: { maxFixAttempts?: number; tracker?: IIssueTracker; db?: PostgresDatabase } = {}): SonarFixLoop {
+  return new SonarFixLoop(new PostgresFixLoopStore(options.db ?? testDatabase()),
     new QualityPolicy(["BLOCKER", "HIGH"], ["MEDIUM"], options.maxFixAttempts ?? 3), new EscalationReportWriter(),
     options.tracker ?? new FakeIssueTracker(), path.join(tempDir(), "escalations"), ignoreProgress);
 }

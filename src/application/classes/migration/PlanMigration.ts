@@ -89,10 +89,13 @@ export class PlanMigration {
     // An agent does this migration itself (it clones what it needs), so docs and the mirror are not checked.
     if (migration.agent) return { kind: "delegate", agent: migration.agent, path: migration };
 
-    const missing = [...migration.sourceDocs, ...migration.targetDocs].filter((id) => !this.docs.hasSource(id));
+    const missing: string[] = [];
+    for (const id of [...migration.sourceDocs, ...migration.targetDocs]) {
+      if (!(await this.docs.hasSource(id))) missing.push(id);
+    }
     if (missing.length) return this.requestMissingDocs(migration, missing);
 
-    if (!this.mirror.exists(repository)) return { kind: "repo-missing", repository };
+    if (!(await this.mirror.exists(repository))) return { kind: "repo-missing", repository };
 
     const { steps, tooCommon } = await this.locateSteps(migration, repository);
     const questions: OpenQuestion[] = steps.filter((s) => s.decision === "question")
@@ -101,11 +104,11 @@ export class PlanMigration {
     return { kind: "plan", path: migration, steps, questions, reportPath };
   }
 
-  private requestMissingDocs(migration: MigrationPath, missing: string[]): MigrationOutcome {
+  private async requestMissingDocs(migration: MigrationPath, missing: string[]): Promise<MigrationOutcome> {
     const reason = `Migration ${migration.from} -> ${migration.to} needs it.`;
     const approvalIds: string[] = [];
     for (const id of missing) {
-      const result = this.requestDocs.execute(id, reason);
+      const result = await this.requestDocs.execute(id, reason);
       // Not in the manifest means no official page is known: do not migrate.
       if (result.kind === "unknown") return { kind: "escalate", reason: `No official documentation source for ${id}.` };
       if (result.kind === "requested") approvalIds.push(result.approval.id);
@@ -123,7 +126,8 @@ export class PlanMigration {
    * Left out: sections that repeat an earlier one word for word, and sections whose APIs the repository does not use.
    */
   private async locateSteps(migration: MigrationPath, repository: string) {
-    const chunks = migration.targetDocs.flatMap((id) => this.docs.chunksOf(id));
+    const chunks: DocChunk[] = [];
+    for (const id of migration.targetDocs) chunks.push(...await this.docs.chunksOf(id));
     const tooCommon = this.tooCommon(chunks);
     const areas = new AreaGate(this.rules.areas, (markers) => this.mirror.uses(repository, markers));
     const seenSections = new Set<string>();

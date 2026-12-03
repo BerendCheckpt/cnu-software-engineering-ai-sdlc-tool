@@ -28,15 +28,15 @@ export class RequestCrystallization {
     private readonly requestApproval: RequestApproval,
   ) {}
 
-  execute(solutionId: string, from: string, to: string, steps: string): { draftPath: string; approval: Approval } {
-    const solution = requireSolution(this.solutions, solutionId);
+  async execute(solutionId: string, from: string, to: string, steps: string): Promise<{ draftPath: string; approval: Approval }> {
+    const solution = await requireSolution(this.solutions, solutionId);
     if (solution.state !== "accepted") throw new DomainError(`Solution ${solutionId} is ${solution.state}; only an accepted one can be crystallized.`);
     const migration = this.migrations.findPath(from, to);
     if (!migration) throw new DomainError(`No migration from ${from} to ${to} in migrations.yaml.`);
     if (existsSync(this.folders.skill(from, to))) throw new DomainError(`A crystallized ${pair(from, to)} skill already exists.`);
     if (!steps.trim()) throw new DomainError("A crystallized migration needs the steps that were needed.");
 
-    const evaluations = latestPerKind(this.solutions.evaluations(solutionId));
+    const evaluations = latestPerKind(await this.solutions.evaluations(solutionId));
     const ran = evaluations.filter((e) => !e.isSkipped);
     if (!ran.length || ran.some((e) => !e.passed)) {
       throw new DomainError(`Solution ${solutionId} has no passing evaluation; run eval first.`);
@@ -45,13 +45,12 @@ export class RequestCrystallization {
     const docs = [...migration.sourceDocs, ...migration.targetDocs]
       .map((id) => this.sources.find(id))
       .filter((d): d is DocSource => d !== undefined);
-    const markdown = this.writer.render({
-      path: migration, solution, steps, docs, evaluations, applications: this.solutions.applications(solutionId),
-    });
+    const applications = await this.solutions.applications(solutionId);
+    const markdown = this.writer.render({ path: migration, solution, steps, docs, evaluations, applications });
     const draftPath = this.folders.draft(from, to);
     writeTextFile(draftPath, markdown);
 
-    const approval = this.requestApproval.execute("crystallize", `${solutionId}:${pair(from, to)}@${hash(markdown)}`,
+    const approval = await this.requestApproval.execute("crystallize", `${solutionId}:${pair(from, to)}@${hash(markdown)}`,
       `crystallize ${pair(from, to)} from solution ${solutionId}; review ${draftPath}`);
     return { draftPath, approval };
   }

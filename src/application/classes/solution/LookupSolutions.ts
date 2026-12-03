@@ -13,28 +13,29 @@ export class LookupSolutions {
     private readonly normalizer = new TextNormalizer(),
   ) {}
 
-  execute(prompt: string): LookupResult {
-    const exact = this.exactMatches(prompt);
+  async execute(prompt: string): Promise<LookupResult> {
+    const exact = await this.exactMatches(prompt);
     if (exact.length) return { decision: "suggest", matches: exact };
 
-    const ranked = this.rankedMatches(prompt);
+    const ranked = await this.rankedMatches(prompt);
     return { decision: this.isConfident(ranked) ? "suggest" : "model", matches: ranked };
   }
 
-  private exactMatches(prompt: string): SolutionMatch[] {
-    return this.store
-      .findByPromptHash(this.normalizer.hash(prompt))
-      .map((id) => this.toMatch(id, 1, 0, true))
-      .filter((m): m is SolutionMatch => m !== undefined)
-      .slice(0, this.thresholds.candidates);
+  private async exactMatches(prompt: string): Promise<SolutionMatch[]> {
+    const matches: SolutionMatch[] = [];
+    for (const id of await this.store.findByPromptHash(this.normalizer.hash(prompt))) {
+      const match = await this.toMatch(id, 1, 0, true);
+      if (match) matches.push(match);
+    }
+    return matches.slice(0, this.thresholds.candidates);
   }
 
-  private rankedMatches(prompt: string): SolutionMatch[] {
+  private async rankedMatches(prompt: string): Promise<SolutionMatch[]> {
     const terms = this.normalizer.terms(prompt);
     const best = new Map<string, SolutionMatch>();
-    for (const hit of this.store.searchPrompts(terms, 20)) {
+    for (const hit of await this.store.searchPrompts(terms, 20)) {
       if (best.has(hit.solutionId)) continue;
-      const match = this.toMatch(hit.solutionId, this.overlap(terms, hit.normalizedPrompt.split(" ")), hit.relevance, false);
+      const match = await this.toMatch(hit.solutionId, this.overlap(terms, hit.normalizedPrompt.split(" ")), hit.relevance, false);
       if (match) best.set(hit.solutionId, match);
     }
     return [...best.values()].slice(0, this.thresholds.candidates);
@@ -54,16 +55,11 @@ export class LookupSolutions {
     return (2 * shared) / (left.size + right.size);
   }
 
-  private toMatch(solutionId: string, overlap: number, relevance: number, exact: boolean): SolutionMatch | undefined {
-    const solution = this.store.get(solutionId);
+  private async toMatch(solutionId: string, overlap: number, relevance: number, exact: boolean): Promise<SolutionMatch | undefined> {
+    const solution = await this.store.get(solutionId);
     if (!solution?.isSuggestable) return undefined;
-    return {
-      solution,
-      overlap,
-      relevance,
-      exact,
-      evaluations: this.store.evaluations(solutionId),
-      applications: this.store.applications(solutionId),
-    };
+    const evaluations = await this.store.evaluations(solutionId);
+    const applications = await this.store.applications(solutionId);
+    return { solution, overlap, relevance, exact, evaluations, applications };
   }
 }

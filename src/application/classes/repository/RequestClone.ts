@@ -10,8 +10,8 @@ export class RequestClone {
     private readonly requestApproval: RequestApproval,
   ) {}
 
-  execute(rawUrl: string, reason: string): Approval {
+  async execute(rawUrl: string, reason: string): Promise<Approval> {
     const url = new UrlPolicy(this.catalog.repositoryHosts()).check(rawUrl);
-    return this.requestApproval.execute("clone", url.href, reason);
+    return await this.requestApproval.execute("clone", url.href, reason);
   }
 }

@@ -13,8 +13,8 @@ export class FrontDoor {
     private readonly renderer = new TextRenderer(),
   ) {}
 
-  route(prompt: string): FrontDoorDecision {
-    const result = this.lookup.execute(prompt);
+  async route(prompt: string): Promise<FrontDoorDecision> {
+    const result = await this.lookup.execute(prompt);
     if (result.decision === "suggest") {
       return {
         kind: "suggestion",

@@ -8,11 +8,11 @@ import type { SonarFixLoop } from "../quality/SonarFixLoop.js";
 export class ReopenSolution {
   constructor(private readonly store: ISolutionStore, private readonly fixLoop: SonarFixLoop) {}
 
-  execute(solutionId: string): Solution {
-    const solution = requireSolution(this.store, solutionId);
+  async execute(solutionId: string): Promise<Solution> {
+    const solution = await requireSolution(this.store, solutionId);
     solution.moveTo("draft");
-    this.fixLoop.reopen(subjectOf(solution.id));
-    this.store.save(solution);
+    await this.fixLoop.reopen(subjectOf(solution.id));
+    await this.store.save(solution);
     return solution;
   }
 }

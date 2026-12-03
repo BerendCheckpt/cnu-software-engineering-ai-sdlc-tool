@@ -49,7 +49,7 @@ export class ChatGateway {
         return;
       }
 
-      const decision = this.routeSafely(String(body.message));
+      const decision = await this.routeSafely(String(body.message));
       if (decision?.kind === "suggestion") {
         this.answer(res, url.searchParams.get("stream") === "1", decision.reply);
         return;
@@ -69,9 +69,9 @@ export class ChatGateway {
   }
 
   /** A broken knowledge store must not take the agent down with it: fall back to forwarding the original. */
-  private routeSafely(message: string): ReturnType<FrontDoor["route"]> | undefined {
+  private async routeSafely(message: string): Promise<Awaited<ReturnType<FrontDoor["route"]>> | undefined> {
     try {
-      return this.frontDoor.route(message);
+      return await this.frontDoor.route(message);
     } catch (error) {
       this.log(`[gateway] front door failed, forwarding unchanged: ${errorMessage(error)}`);
       return undefined;

@@ -1,5 +1,6 @@
 export interface AppPaths {
   home: string;
+  /** The SQLite knowledge file from before PostgreSQL (ADR 0016); only `db migrate-from-sqlite` reads it. */
   database: string;
   docs: string;
   mirrors: string;

@@ -38,7 +38,7 @@ export class FinishCleanup {
   ) {}
 
   async execute(runId: string): Promise<FinishResult> {
-    const run = requireRun(this.store, runId);
+    const run = await requireRun(this.store, runId);
     run.requireState("in-progress", "ready");
     // The branch the run started from may be gone by now; the PR then goes into the remote's default branch.
     const existing = run.pullRequest;
@@ -46,7 +46,7 @@ export class FinishCleanup {
     if (base.note) this.progress.emit("base branch", "info", base.note);
     if (base.base !== run.baseBranch) {
       run.retarget(base.base);
-      this.store.saveRun(run);
+      await this.store.saveRun(run);
     }
     const prepared = run.state === "in-progress" ? await this.prepare(run) : undefined;
     const note = [base.note, prepared].filter(Boolean).join("\n");
@@ -63,14 +63,14 @@ export class FinishCleanup {
         `Clean-up of ${run.repository}`, reportPath);
     }
     run.published(pullRequest);
-    this.store.saveRun(run);
+    await this.store.saveRun(run);
     this.progress.emit("pull request", "done", pullRequest);
     return { reportPath, pullRequest, ...(note ? { note } : {}) };
   }
 
   /** Validates the branch and writes the PR body; the run is then ready to push. */
   private async prepare(run: CleanupRun): Promise<string | undefined> {
-    const batches = this.store.batches(run.id);
+    const batches = await this.store.batches(run.id);
     const unfinished = batches.filter((b) => !b.isFinished);
     if (unfinished.length) {
       throw new DomainError(`Batches ${unfinished.map((b) => `${String(b.number)} (${b.status})`).join(", ")} are not finished.`);
@@ -92,7 +92,7 @@ export class FinishCleanup {
 
     const reportPath = this.folders.report(run.id);
     const gates = this.gates.forRun(run.id);
-    writeFileSync(reportPath, this.writer.report(run, batches, this.docReferences(run), gates.sonarProject), "utf8");
+    writeFileSync(reportPath, this.writer.report(run, batches, await this.docReferences(run), gates.sonarProject), "utf8");
     this.progress.emit("report", "done", reportPath);
     // Findings below the run's level stay in its SonarQube project, which the PR points to.
     const left = run.leftForLater.length;
@@ -100,16 +100,16 @@ export class FinishCleanup {
       ? `Kept the SonarQube project${gates.sonarProject ? ` ${gates.sonarProject}` : ""}: ${String(left)} findings below level ${run.level} are left in it.`
       : await gates.release();
     run.moveTo("ready");
-    this.store.saveRun(run);
+    await this.store.saveRun(run);
     return note;
   }
 
   /** For every security rule, the best matching section of the pulled official docs, if there is one. */
-  private docReferences(run: CleanupRun): Map<string, DocReference> {
+  private async docReferences(run: CleanupRun): Promise<Map<string, DocReference>> {
     const references = new Map<string, DocReference>();
     for (const f of run.baseline.findings.filter(isSecurityFinding)) {
       if (references.has(f.rule)) continue;
-      const top = this.searchDocs.execute(`${f.rule} ${f.message}`.slice(0, 300))[0];
+      const top = (await this.searchDocs.execute(`${f.rule} ${f.message}`.slice(0, 300)))[0];
       if (top) references.set(f.rule, { heading: top.heading, url: top.url });
     }
     return references;

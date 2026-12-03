@@ -3,7 +3,7 @@ import type { RepositoryEntry } from "../../../domain/interfaces/repository/Repo
 
 /** Read-only local copies of repositories. */
 export interface IRepoMirror {
-  exists(name: string): boolean;
+  exists(name: string): Promise<boolean>;
   clone(name: string, url: URL): Promise<void>;
   /** With `minTermsPerFile`, only files that contain that many different terms count. */
   search(name: string, terms: string[], limit: number, minTermsPerFile?: number): Promise<CodeLocation[]>;
@@ -19,9 +19,9 @@ export interface IRepoMirror {
   /** The root of the git repository a folder is in, or undefined when it is not in one. */
   topLevel(folder: string): Promise<string | undefined>;
   /** The mirror or linked folder at this path, if there is one. */
-  nameAt(folder: string): RepositoryEntry | undefined;
+  nameAt(folder: string): Promise<RepositoryEntry | undefined>;
   /** Every mirror and linked folder. */
-  list(): RepositoryEntry[];
+  list(): Promise<RepositoryEntry[]>;
   /** For a linked folder: its checked-out branch and how many files are not committed. */
   workingState(name: string): Promise<{ branch: string; uncommitted: number }>;
 }

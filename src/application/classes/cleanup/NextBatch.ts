@@ -18,9 +18,9 @@ export class NextBatch {
   ) {}
 
   async execute(runId: string): Promise<NextStep> {
-    const run = requireRun(this.store, runId);
+    const run = await requireRun(this.store, runId);
     run.requireState("accepted", "in-progress");
-    const batches = this.store.batches(runId);
+    const batches = await this.store.batches(runId);
 
     const waiting = batches.find((b) => b.isWaiting);
     if (waiting) return { kind: "waiting", run, batch: waiting };
@@ -34,8 +34,8 @@ export class NextBatch {
     }
     next.start(await this.git.head(run.workspace));
     run.moveTo("in-progress");
-    this.store.saveBatch(next);
-    this.store.saveRun(run);
+    await this.store.saveBatch(next);
+    await this.store.saveRun(run);
     this.progress.emit(`batch ${String(next.number)}`, "started",
       `${next.category}, ${String(next.findings.length)} findings (${String(next.number)} of ${String(batches.length - 1)})`);
 

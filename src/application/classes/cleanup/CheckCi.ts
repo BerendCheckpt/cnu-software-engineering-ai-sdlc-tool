@@ -34,22 +34,22 @@ export class CheckCi {
   ) {}
 
   async execute(runId: string): Promise<CiOutcome> {
-    const run = requireRun(this.store, runId);
+    const run = await requireRun(this.store, runId);
     run.requireState("pushed");
     if (!run.pullRequest) throw new DomainError(`Clean-up ${run.id} has no pull request. Open it with: cleanup finish`);
     this.progress.emit("ci", "started", run.pullRequest);
     const result = await this.ci.read(run.workspace, run.pullRequest);
     run.recordCi(result.state);
     if (result.state !== "failing") {
-      this.store.saveRun(run);
+      await this.store.saveRun(run);
       this.progress.emit("ci", result.state === "passing" ? "done" : "info", result.state);
       return result.state === "unsupported" ? { kind: "unsupported", run, reason: result.reason } : { kind: result.state, run };
     }
 
-    const batches = this.store.batches(run.id);
+    const batches = await this.store.batches(run.id);
     const existing = batches.find((b) => b.category === "ci");
     if (existing && existing.status !== "done") {
-      this.store.saveRun(run);
+      await this.store.saveRun(run);
       this.progress.emit("ci", "failed", `batch ${String(existing.number)} is ${existing.status}`);
       return { kind: "escalated", run, batch: existing };
     }
@@ -62,19 +62,19 @@ export class CheckCi {
 
     // A failed CI round is a failed try of the `ci` batch, kept where the model cannot reset it.
     const subject = batchSubject(batch);
-    const loop = this.fixLoop.checkBatch(subject, { blocking: findings, reported: [], problems: [] }, this.maxTries);
+    const loop = await this.fixLoop.checkBatch(subject, { blocking: findings, reported: [], problems: [] }, this.maxTries);
     batch.recordFailedCheck();
-    const failed = this.fixLoop.current(subject)?.failedAttempts ?? [];
+    const failed = (await this.fixLoop.current(subject))?.failedAttempts ?? [];
     const summary = findings.map((f) => f.rule).join(", ");
     if (loop.kind === "engineer") {
       batch.waitForEngineer();
-      this.store.saveBatch(batch);
-      this.store.saveRun(run);
+      await this.store.saveBatch(batch);
+      await this.store.saveRun(run);
       this.progress.emit("ci", "failed", `try ${String(loop.tries)} of ${String(loop.maxTries)}, waiting for the engineer: ${summary}`);
       return { kind: "waiting", run, batch, tries: loop.tries, diagnosis: diagnose(failed) };
     }
-    this.store.saveBatch(batch);
-    this.store.saveRun(run);
+    await this.store.saveBatch(batch);
+    await this.store.saveRun(run);
     const tries = loop.kind === "fix-required" ? loop.tries : 0;
     this.progress.emit("ci", "failed", `try ${String(tries)} of ${String(this.maxTries)}:${summary}`);
     return {

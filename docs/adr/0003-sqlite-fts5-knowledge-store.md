@@ -1,6 +1,6 @@
 # ADR 0003: SQLite with FTS5 as the knowledge store
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR 0016](0016-postgresql-knowledge-store.md) on 2026-12-03
 - **Date:** 2026-11-03
 
 ## Context

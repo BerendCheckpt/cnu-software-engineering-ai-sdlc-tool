@@ -43,6 +43,8 @@ export class InteractiveShell {
   readonly context: ShellContext = {};
   private readonly rl: Interface;
   private readonly lines: AsyncIterator<string>;
+  /** The input ended (Ctrl+D, or the end of piped input), possibly while a command was still running. */
+  private closed = false;
 
   constructor(
     private readonly app: App,
@@ -59,6 +61,7 @@ export class InteractiveShell {
       this.output.write("\n");
       this.rl.prompt();
     });
+    this.rl.on("close", () => { this.closed = true; });
     this.lines = this.rl[Symbol.asyncIterator]();
     if (options.session) this.context.session = options.session;
   }
@@ -108,7 +111,7 @@ export class InteractiveShell {
     }
     try {
       const { command: name = command, args } = parse(words);
-      this.fill(name, args.positionals, args.options);
+      await this.fill(name, args.positionals, args.options);
       const result = await dispatch(this.app, name, args, (question) => this.read(question).then((a) => a ?? ""),
         this.options.cwd);
       this.print(result.text);
@@ -133,7 +136,7 @@ export class InteractiveShell {
   }
 
   /** Fills in what the user left out from the context: the solution, the run, the repo, or the one open approval. */
-  private fill(command: string, positionals: string[], options: Record<string, string | undefined>): void {
+  private async fill(command: string, positionals: string[], options: Record<string, string | undefined>): Promise<void> {
     if (SOLUTION_COMMANDS.has(command) && positionals.length === 0 && this.context.solution) {
       positionals.push(this.context.solution);
     }
@@ -144,7 +147,7 @@ export class InteractiveShell {
       if (RUN_ACTIONS.has(positionals[0] ?? "") && positionals.length === 1 && this.context.run) positionals.push(this.context.run);
     }
     if ((command === "approve" || command === "deny") && positionals.length === 0) {
-      const open = this.app.approvals.open();
+      const open = await this.app.approvals.open();
       const only = open.length === 1 ? open[0] : undefined;
       if (!only) {
         throw new Error(open.length ? `Several approvals are open; name one:\n${open.map((a) => `  ${a.id} ${a.kind} ${a.target}`).join("\n")}`
@@ -183,10 +186,17 @@ export class InteractiveShell {
     return `aisdlc${focus}> `;
   }
 
-  /** The next line typed after `question`; undefined once the input ends (Ctrl+D). */
+  /**
+   * The next line typed after `question`; undefined once the input ends (Ctrl+D). Lines that arrived before the
+   * input ended are still read; a closed interface cannot prompt any more, so the question is written as it is.
+   */
   private async read(question: string): Promise<string | undefined> {
-    this.rl.setPrompt(question);
-    this.rl.prompt();
+    if (this.closed) {
+      this.output.write(question);
+    } else {
+      this.rl.setPrompt(question);
+      this.rl.prompt();
+    }
     const next = await this.lines.next();
     return next.done ? undefined : next.value;
   }

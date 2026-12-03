@@ -16,7 +16,7 @@ export class CrystallizeMigration {
     private readonly solutions: ISolutionStore,
   ) {}
 
-  execute(approval: Approval): string {
+  async execute(approval: Approval): Promise<string> {
     approval.ensureApprovedFor("crystallize");
     const target = /^([^:]+):([a-z0-9.-]+)-to-([a-z0-9.-]+)@([0-9a-f]{12})$/.exec(approval.target);
     if (!target) throw new DomainError(`Approval ${approval.id} is not for a migration skill.`);
@@ -26,15 +26,15 @@ export class CrystallizeMigration {
     if (hash(draft) !== approvedHash) {
       throw new DomainError(`The draft changed after it was reviewed. Run crystallize again; the new text needs its own approval.`);
     }
-    const solution = requireSolution(this.solutions, solutionId);
+    const solution = await requireSolution(this.solutions, solutionId);
 
     const skillPath = this.folders.skill(from, to);
     mkdirSync(path.dirname(skillPath), { recursive: true });
     writeFileSync(skillPath, draft, { encoding: "utf8", flag: "wx" });
     solution.moveTo("crystallized");
     approval.consume("crystallize");
-    this.solutions.save(solution);
-    this.approvals.save(approval);
+    await this.solutions.save(solution);
+    await this.approvals.save(approval);
     return skillPath;
   }
 }

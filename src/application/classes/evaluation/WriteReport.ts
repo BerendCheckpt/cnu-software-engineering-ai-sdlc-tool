@@ -21,10 +21,11 @@ export class WriteReport {
     this.work = new PathGuard(workRoot);
   }
 
-  execute(solutionId: string, summary?: string): { path: string; markdown: string } {
-    const solution = requireSolution(this.store, solutionId);
-    const last = this.fixLoops?.get(subjectOf(solution.id))?.last;
-    const markdown = this.writer.render(solution, latestPerKind(this.store.evaluations(solution.id)), summary,
+  async execute(solutionId: string, summary?: string): Promise<{ path: string; markdown: string }> {
+    const solution = await requireSolution(this.store, solutionId);
+    const last = (await this.fixLoops?.get(subjectOf(solution.id)))?.last;
+    const evaluations = await this.store.evaluations(solution.id);
+    const markdown = this.writer.render(solution, latestPerKind(evaluations), summary,
       last ? [...last.blocking, ...last.reported] : undefined);
     const file = path.join(this.work.resolve(solution.id), "report.md");
     writeTextFile(file, markdown);

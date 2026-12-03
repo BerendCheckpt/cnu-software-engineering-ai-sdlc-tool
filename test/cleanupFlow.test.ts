@@ -20,7 +20,7 @@ import type { IFormatter } from "../src/ports/interfaces/cleanup/IFormatter.js";
 import type { IProcessRunner } from "../src/ports/interfaces/process/IProcessRunner.js";
 import type { IPullRequestPublisher } from "../src/ports/interfaces/git/IPullRequestPublisher.js";
 import type { ISandbox } from "../src/ports/interfaces/process/ISandbox.js";
-import { defined, FakeIssueTracker, gitRepo, tempDir } from "./helpers.js";
+import { defined, FakeIssueTracker, gitRepo, tempDir, testDatabase } from "./helpers.js";
 
 /** Stands in for Vitest: every `it("…")` is a test, and one whose line says BROKEN fails. */
 const fakeVitest = {
@@ -138,10 +138,11 @@ describe("clean-up flow", () => {
     app = createApp(appPaths(home), {
       cleanup: { sandbox, restorer: { restore: () => Promise.resolve() }, gates: new FakeGates(), formatters: [trimmer], publisher, ci },
       issueTracker: tracker,
+      database: testDatabase(),
     });
   });
 
-  afterEach(() => { app.close(); });
+  afterEach(async () => { await app.close(); });
 
   const edit = (runWorkspace: string, file: string, change: (text: string) => string) => {
     const target = path.join(runWorkspace, file);
@@ -154,7 +155,7 @@ describe("clean-up flow", () => {
     expect(run.branch).toBe(branch);
     expect(analysis.batches.map((b) => b.category)).toEqual(["format", "maintainability", "maintainability", "maintainability"]);
     expect(readFileSync(analysis.planPath, "utf8")).toContain("## Automode");
-    expect(app.approvals.open()).toEqual([]);
+    expect(await app.approvals.open()).toEqual([]);
 
     // Batch 0: the formatters, no model.
     expect((await app.cleanup.next.execute(run.id)).kind).toBe("formatted");
@@ -177,7 +178,7 @@ describe("clean-up flow", () => {
     const gated = await app.cleanup.check.execute(run.id);
     if (gated.kind !== "committed") throw new Error(gated.kind);
     expect(gated.batch.gates).toEqual([{ gate: "tests", files: ["test/calc.test.ts"] }]);
-    expect(app.approvals.open()).toEqual([]);
+    expect(await app.approvals.open()).toEqual([]);
 
     // Batch 3: the CRITICAL finding.
     await app.cleanup.next.execute(run.id);
@@ -195,7 +196,7 @@ describe("clean-up flow", () => {
     expect(publisher.opened).toEqual([branch]);
     expect(publisher.bases).toEqual(["trunk"]);
     expect(finished.note).toMatch(/is not on the remote; the pull request goes into its default branch trunk/);
-    expect(app.cleanup.status.execute(run.id).run.baseBranch).toBe("trunk");
+    expect((await app.cleanup.status.execute(run.id)).run.baseBranch).toBe("trunk");
     expect(execFileSync("git", ["branch", "--list", branch], { cwd: remote, encoding: "utf8" }).trim()).toBe(branch);
     expect(execFileSync("git", ["log", "--format=%s", branch], { cwd: remote, encoding: "utf8" }))
       .toMatch(/batch 3 \(maintainability\)[\s\S]*batch 2 \(maintainability\)[\s\S]*batch 1 \(maintainability\)[\s\S]*formatters/);
@@ -210,7 +211,7 @@ describe("clean-up flow", () => {
     expect(report).toContain("Review these changes closely");
     expect(report).toContain("tests: `test/calc.test.ts`");
 
-    expect(app.cleanup.status.execute(run.id).run.state).toBe("pushed");
+    expect((await app.cleanup.status.execute(run.id)).run.state).toBe("pushed");
     await expect(app.cleanup.finish.execute(run.id)).rejects.toThrow(/pushed/);
     await expect(app.cleanup.analyze.execute("shop", undefined, now)).rejects.toThrow(/already ran on shop as branch/);
     const later = await app.cleanup.analyze.execute("shop", undefined, new Date(now.getTime() + 60_000));
@@ -265,7 +266,7 @@ describe("clean-up flow", () => {
   it("starts the next batch from the CLI as soon as check commits or skip throws a batch away", async () => {
     const cli = async (...words: string[]) => (await dispatch(app, "cleanup", parse(["cleanup", ...words]).args, undefined)).text;
     const runId = defined((await dispatch(app, "cleanup", parse(["cleanup", "analyze", "shop"]).args, undefined)).remember?.run, "run id");
-    const workspace = app.cleanup.status.execute(runId).run.workspace;
+    const workspace = (await app.cleanup.status.execute(runId)).run.workspace;
 
     await cli("next", runId);
     const afterFormat = await cli("check", runId);
@@ -304,12 +305,12 @@ describe("clean-up flow", () => {
 
     ci.results.push({ state: "pending" });
     expect(await cli("ci", run.id)).toContain(`CI is still running on https://github.com/org/shop/pull/7`);
-    expect(app.cleanup.status.execute(run.id).run.state).toBe("pushed");
+    expect((await app.cleanup.status.execute(run.id)).run.state).toBe("pushed");
 
     ci.results.push(failing("error TS2304: Cannot find name 'plus'."));
     const fixing = await cli("ci", run.id);
     expect(fixing).toMatch(/try 1 of 5[\s\S]*Batch 4 \(ci\)[\s\S]*CI check build failed\. End of its log:\nerror TS2304/);
-    expect(app.cleanup.status.execute(run.id).run.state).toBe("in-progress");
+    expect((await app.cleanup.status.execute(run.id)).run.state).toBe("in-progress");
     await expect(app.cleanup.ci.execute(run.id)).rejects.toThrow(/in-progress/);
 
     edit(run.workspace, "src/calc.ts", (t) => `${t}export const plus = add;\n`);
@@ -324,7 +325,7 @@ describe("clean-up flow", () => {
     const again = await app.cleanup.ci.execute(run.id);
     if (again.kind !== "fixing") throw new Error(again.kind);
     expect([again.tries, again.history]).toEqual([2, ["try 1: still open build"]]);
-    expect(app.cleanup.status.execute(run.id).batches.filter((b) => b.category === "ci")).toHaveLength(1);
+    expect((await app.cleanup.status.execute(run.id)).batches.filter((b) => b.category === "ci")).toHaveLength(1);
     edit(run.workspace, "src/calc.ts", (t) => `${t}// lint\n`);
     await app.cleanup.check.execute(run.id);
     await app.cleanup.finish.execute(run.id);
@@ -356,7 +357,7 @@ describe("clean-up flow", () => {
 
     ci.results.push(failing("round 6"));
     expect(await app.cleanup.ci.execute(run.id)).toMatchObject({ kind: "escalated" });
-    expect(app.cleanup.status.execute(run.id).run.state).toBe("pushed");
+    expect((await app.cleanup.status.execute(run.id)).run.state).toBe("pushed");
   }, 60_000);
 
   it("skips a batch by throwing its changes away", async () => {

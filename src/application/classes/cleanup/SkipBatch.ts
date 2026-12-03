@@ -18,8 +18,8 @@ export class SkipBatch {
   ) {}
 
   async execute(runId: string, reason: string): Promise<CleanupBatch> {
-    const run = requireRun(this.store, runId);
-    const batch = this.store.batches(runId).find((b) => b.isOpen);
+    const run = await requireRun(this.store, runId);
+    const batch = (await this.store.batches(runId)).find((b) => b.isOpen);
     if (!batch?.baseSha) throw new DomainError("No batch is open.");
     const smells = batch.findings.filter(isSonar);
     if (smells.length) {
@@ -28,7 +28,7 @@ export class SkipBatch {
     }
     batch.skip(reason);
     await this.git.resetTo(run.workspace, batch.baseSha);
-    this.store.saveBatch(batch);
+    await this.store.saveBatch(batch);
     this.progress.emit(`batch ${String(batch.number)}`, "info", `skipped: ${reason}`);
     return batch;
   }

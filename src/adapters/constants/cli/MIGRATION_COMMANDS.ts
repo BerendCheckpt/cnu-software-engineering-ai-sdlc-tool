@@ -26,8 +26,8 @@ export const MIGRATION_COMMANDS: CliCommand[] = [
   {
     name: "crystallize",
     usage: "crystallize <solutionId> --from <f> --to <t> --steps-file <md>   draft a migration skill for a human to approve",
-    run: (app, args) => {
-      const { draftPath, approval } = app.requestCrystallization.execute(positional(args, 0, "solution id"),
+    run: async (app, args) => {
+      const { draftPath, approval } = await app.requestCrystallization.execute(positional(args, 0, "solution id"),
         required(args, "from"), required(args, "to"), readFileSync(required(args, "steps-file"), "utf8"));
       return [`Draft: ${draftPath}`, `A human reviews it and approves: aisdlc approve ${approval.id}`].join("\n");
     },

@@ -7,17 +7,18 @@ import { COMMANDS } from "../src/adapters/constants/cli/COMMANDS.js";
 import type { App } from "../src/adapters/types/composition/App.js";
 import { appPaths, createApp } from "../src/adapters/composition.js";
 import { FileDocArchive } from "../src/infrastructure/classes/docs/FileDocArchive.js";
-import { openDatabase } from "../src/infrastructure/helpers/sqlite/openDatabase.js";
-import { SqliteDocStore } from "../src/infrastructure/classes/sqlite/SqliteDocStore.js";
+import type { PostgresDatabase } from "../src/infrastructure/classes/postgres/PostgresDatabase.js";
+import { PostgresDocStore } from "../src/infrastructure/classes/postgres/PostgresDocStore.js";
 import { FrontDoor } from "../src/adapters/classes/frontdoor/FrontDoor.js";
 import { createMcpServer } from "../src/adapters/helpers/mcp/createMcpServer.js";
 import { EvaluationResult } from "../src/domain/classes/evaluation/EvaluationResult.js";
-import { defined, gitRepo, tempDir } from "./helpers.js";
+import { defined, gitRepo, tempDir, testDatabase } from "./helpers.js";
 
 interface TextResult { content: { type: string; text: string }[]; isError?: boolean }
 
 describe("adapters", () => {
   let app: App;
+  let db: PostgresDatabase;
   let client: Client;
 
   beforeEach(async () => {
@@ -25,7 +26,8 @@ describe("adapters", () => {
     cpSync(path.resolve("config"), path.join(home, "config"), { recursive: true });
     gitRepo(path.join(home, "mirrors"), "shop-api", { "src/Orders.cs": "public class OrdersEndpoint {}\n" });
     const passingGate = { kind: "xunit" as const, evaluate: () => Promise.resolve(new EvaluationResult("xunit", true, "3/3 passed")) };
-    app = createApp(appPaths(home), { evaluators: [passingGate] });
+    db = testDatabase();
+    app = createApp(appPaths(home), { evaluators: [passingGate], database: db });
 
     const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
     await createMcpServer(app).connect(serverSide);
@@ -35,7 +37,7 @@ describe("adapters", () => {
 
   afterEach(async () => {
     await client.close();
-    app.close();
+    await app.close();
   });
 
   const call = async (name: string, args: Record<string, unknown>) =>
@@ -65,7 +67,7 @@ describe("adapters", () => {
   it("lets a model ask for a download but only leaves it pending", async () => {
     const result = await call("request_approval", { kind: "download", target: "dotnet-10-sdk", reason: "need SDK notes" });
     expect(result.content[0]?.text).toMatch(/download dotnet-10-sdk \(pending\)/);
-    expect(app.approvals.pending()).toHaveLength(1);
+    expect(await app.approvals.pending()).toHaveLength(1);
   });
 
   it("tells a model to stop when a doc has no official source", async () => {
@@ -80,7 +82,7 @@ describe("adapters", () => {
 
   it("saves a proposal as a draft that the front door does not suggest", async () => {
     await call("propose_solution", { prompt: "Add an orders endpoint", summary: "Orders endpoint", diff: "" });
-    expect(new FrontDoor(app.lookup).route("Add an orders endpoint").kind).toBe("model");
+    expect((await new FrontDoor(app.lookup).route("Add an orders endpoint")).kind).toBe("model");
   });
 
   it("evaluates through MCP, and after a human accepts, the front door answers without a model", async () => {
@@ -92,8 +94,8 @@ describe("adapters", () => {
     expect(evaluated.content[0]?.text).toContain("xunit: passed - 3/3 passed");
     expect(evaluated.content[0]?.text).toMatch(/report: .*report\.md/);
 
-    app.acceptSolution.execute(id); // the human step; not reachable through MCP
-    const decision = new FrontDoor(app.lookup).route("add minimal API endpoint for orders");
+    await app.acceptSolution.execute(id); // the human step; not reachable through MCP
+    const decision = await new FrontDoor(app.lookup).route("add minimal API endpoint for orders");
     expect(decision.kind).toBe("suggestion");
     if (decision.kind === "suggestion") expect(decision.reply).toContain("xunit: passed");
   });
@@ -105,9 +107,7 @@ describe("adapters", () => {
 
     const source = defined(app.sources.find("dotnet-10-compat"), "dotnet-10-compat source");
     new FileDocArchive(app.paths.docs).write(source, "## Cryptography\n\nText.\n\n## Feedback\n\nRate this page.");
-    const db = openDatabase(app.paths.database);
-    new SqliteDocStore(db).replaceChunks(source, []);
-    db.close();
+    await new PostgresDocStore(db).replaceChunks(source, []);
     expect(await reindex()).toBe("dotnet-10-compat: 1 sections");
   });
 });

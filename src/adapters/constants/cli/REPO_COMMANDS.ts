@@ -12,7 +12,7 @@ export const REPO_COMMANDS: CliCommand[] = [
     run: async (app, args) => {
       switch (args.positionals[0]) {
         case "add":
-          return renderer.approval(app.requestClone.execute(positional(args, 1, "repository URL"), "requested by an engineer"));
+          return renderer.approval(await app.requestClone.execute(positional(args, 1, "repository URL"), "requested by an engineer"));
         case "link": {
           const { entry, created } = await app.linkRepository.execute(args.positionals[1] ?? process.cwd(), args.options.name);
           const text = created
@@ -21,10 +21,10 @@ export const REPO_COMMANDS: CliCommand[] = [
           return { text, remember: { repo: entry.name } };
         }
         case "unlink":
-          app.linkRepository.unlink(positional(args, 1, "repository name"));
+          await app.linkRepository.unlink(positional(args, 1, "repository name"));
           return `Unlinked ${String(args.positionals[1])}. The folder itself was not touched.`;
         case "list": {
-          const entries = app.linkRepository.list();
+          const entries = await app.linkRepository.list();
           return entries.length ? entries.map((e) => `${e.name} (${e.kind}): ${e.path}`).join("\n") : "No mirrors or linked folders.";
         }
         default:

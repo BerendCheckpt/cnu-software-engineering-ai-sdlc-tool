@@ -11,9 +11,9 @@ export class RequestDocs {
     private readonly requestApproval: RequestApproval,
   ) {}
 
-  execute(sourceId: string, reason: string): DocRequestResult {
-    if (this.docs.hasSource(sourceId)) return { kind: "present" };
+  async execute(sourceId: string, reason: string): Promise<DocRequestResult> {
+    if (await this.docs.hasSource(sourceId)) return { kind: "present" };
     if (!this.catalog.find(sourceId)) return { kind: "unknown" };
-    return { kind: "requested", approval: this.requestApproval.execute("download", sourceId, reason) };
+    return { kind: "requested", approval: await this.requestApproval.execute("download", sourceId, reason) };
   }
 }

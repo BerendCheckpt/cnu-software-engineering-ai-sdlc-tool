@@ -1,8 +1,8 @@
 import type { LinkedRepository } from "../../../domain/interfaces/repository/LinkedRepository.js";
 
 export interface ILinkedRepositoryStore {
-  save(repository: LinkedRepository): void;
-  get(name: string): LinkedRepository | undefined;
-  all(): LinkedRepository[];
-  remove(name: string): boolean;
+  save(repository: LinkedRepository): Promise<void>;
+  get(name: string): Promise<LinkedRepository | undefined>;
+  all(): Promise<LinkedRepository[]>;
+  remove(name: string): Promise<boolean>;
 }

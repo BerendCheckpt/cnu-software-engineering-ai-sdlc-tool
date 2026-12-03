@@ -23,6 +23,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
+    "pg": "8.23.1",
     "turndown": "7.2.5",
     "yaml": "2.9.1",
     "zod": "4.6.7"
@@ -30,6 +31,7 @@
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@types/node": "26.6.6",
+    "@types/pg": "8.23.1",
     "@types/turndown": "5.0.6",
     "@typescript/typescript6": "6.0.2",
     "@vitest/coverage-v8": "5.1.1",

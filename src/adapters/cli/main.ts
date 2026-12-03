@@ -49,7 +49,7 @@ async function main(): Promise<number> {
         { terminal: true, historyFile: app.paths.history, cwd: process.cwd(), ...(shellSession ? { session: shellSession } : {}) }).run();
       return 0;
     } finally {
-      app.close();
+      await app.close();
     }
   }
 
@@ -63,7 +63,7 @@ async function main(): Promise<number> {
     try {
       return await watch(app, args.positionals[0]);
     } finally {
-      app.close();
+      await app.close();
     }
   }
   // Each step shows up live on stderr while the command runs; the result goes to stdout.
@@ -75,7 +75,7 @@ async function main(): Promise<number> {
     console.error(errorMessage(error));
     return 1;
   } finally {
-    app.close();
+    await app.close();
   }
 }
 

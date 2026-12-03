@@ -9,11 +9,11 @@ import type { IApprovalStore } from "../../../ports/interfaces/approval/IApprova
 export class RequestApproval {
   constructor(private readonly store: IApprovalStore) {}
 
-  execute(kind: ApprovalKind, target: string, reason: string): Approval {
-    const existing = this.store.open().find((a) => a.kind === kind && a.target === target);
+  async execute(kind: ApprovalKind, target: string, reason: string): Promise<Approval> {
+    const existing = (await this.store.open()).find((a) => a.kind === kind && a.target === target);
     if (existing) return existing;
     const approval = Approval.request(kind, target, reason);
-    this.store.save(approval);
+    await this.store.save(approval);
     return approval;
   }
 }
