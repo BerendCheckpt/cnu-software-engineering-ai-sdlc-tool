@@ -54,7 +54,9 @@ export class SessionLog implements IProgressSink {
     let next = 0;
     while (!signal.aborted) {
       const read = this.read(session, next);
-      read.events.forEach((e) => print(formatStep(e)));
+      read.events.forEach((e) => {
+        print(formatStep(e));
+      });
       next = read.next;
       await new Promise<void>((resolve) => {
         const timer = setTimeout(resolve, intervalMs);

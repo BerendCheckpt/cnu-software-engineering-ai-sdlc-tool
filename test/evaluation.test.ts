@@ -17,21 +17,21 @@ import { SqliteSolutionStore } from "../src/infrastructure/classes/sqlite/Sqlite
 import type { IEvaluator } from "../src/ports/interfaces/evaluation/IEvaluator.js";
 import type { IProcessRunner } from "../src/ports/interfaces/process/IProcessRunner.js";
 import type { ProcessResult } from "../src/ports/interfaces/process/ProcessResult.js";
-import { fixLoopFor, gitRepo, mirrorWithRemote, tempDir } from "./helpers.js";
+import { defined, fixLoopFor, gitRepo, mirrorWithRemote, tempDir } from "./helpers.js";
 
 /** Records calls and writes what the real tool would have written. */
 class FakeRunner implements IProcessRunner {
   calls: string[][] = [];
   constructor(private readonly effect: (args: string[], cwd: string) => void, private readonly exitCode = 0) {}
-  async run(command: string, args: string[], cwd: string): Promise<ProcessResult> {
+  run(command: string, args: string[], cwd: string): Promise<ProcessResult> {
     this.calls.push([command, ...args]);
     this.effect(args, cwd);
-    return { exitCode: this.exitCode, stdout: "", stderr: "" };
+    return Promise.resolve({ exitCode: this.exitCode, stdout: "", stderr: "" });
   }
 }
 
 /** No containers in these tests: the evaluators are fakes. */
-const ON_HOST = { sandbox: { ensureAvailable: async () => {} }, restorer: { restore: async () => {} } };
+const ON_HOST = { sandbox: { ensureAvailable: () => Promise.resolve() }, restorer: { restore: () => Promise.resolve() } };
 
 class SlowEvaluator implements IEvaluator {
   static running = 0;
@@ -72,7 +72,7 @@ describe("RunEvaluations", () => {
 
   it("keeps a draft a draft when one gate fails, and a broken gate does not hide the others", async () => {
     const solution = new ProposeSolution(store).execute("add endpoint", "Endpoint", "");
-    const broken: IEvaluator = { kind: "sonar", evaluate: async () => { throw new Error("server down"); } };
+    const broken: IEvaluator = { kind: "sonar", evaluate: () => Promise.reject(new Error("server down")) };
     const results = await evaluate([new SlowEvaluator("xunit"), broken], solution.id);
 
     expect(results[1]?.digest).toBe("error: server down");
@@ -81,7 +81,7 @@ describe("RunEvaluations", () => {
 
   it("does not count a run where every gate was skipped as a pass", async () => {
     const solution = new ProposeSolution(store).execute("add endpoint", "Endpoint", "");
-    const skipped: IEvaluator = { kind: "sonar", evaluate: async () => EvaluationResult.skipped("sonar", "no config") };
+    const skipped: IEvaluator = { kind: "sonar", evaluate: () => Promise.resolve(EvaluationResult.skipped("sonar", "no config")) };
     await evaluate([skipped], solution.id);
     expect(store.get(solution.id)?.state).toBe("draft");
   });
@@ -112,14 +112,14 @@ describe("RunEvaluations", () => {
 describe("XunitEvaluator", () => {
   const trx = (total: number, failed: number, failing: string[] = []) => `<TestRun>
     ${failing.map((n) => `<UnitTestResult testName="${n}" outcome="Failed" />`).join("")}
-    <ResultSummary><Counters total="${total}" executed="${total}" passed="${total - failed}" failed="${failed}" /></ResultSummary>
+    <ResultSummary><Counters total="${String(total)}" executed="${String(total)}" passed="${String(total - failed)}" failed="${String(failed)}" /></ResultSummary>
   </TestRun>`;
 
   function workspaceWithResults(content: string): { workspace: string; runner: FakeRunner } {
     const workspace = tempDir();
     writeFileSync(path.join(workspace, "Shop.slnx"), "");
     const runner = new FakeRunner((args) => {
-      const dir = args[args.indexOf("--results-directory") + 1]!;
+      const dir = defined(args[args.indexOf("--results-directory") + 1], "results directory");
       mkdirSync(dir, { recursive: true });
       writeFileSync(path.join(dir, "run.trx"), content);
     });
@@ -140,7 +140,7 @@ describe("XunitEvaluator", () => {
   });
 
   it("skips a workspace without a .NET solution", async () => {
-    const result = await new XunitEvaluator(new FakeRunner(() => {})).evaluate(tempDir());
+    const result = await new XunitEvaluator(new FakeRunner(() => undefined)).evaluate(tempDir());
     expect(result.isSkipped).toBe(true);
   });
 });
@@ -151,7 +151,7 @@ describe("VitestEvaluator", () => {
     mkdirSync(path.join(workspace, "node_modules", "vitest"), { recursive: true });
     writeFileSync(path.join(workspace, "node_modules", "vitest", "vitest.mjs"), "");
     const runner = new FakeRunner((args) => {
-      const output = args.find((a) => a.startsWith("--outputFile="))!.slice("--outputFile=".length);
+      const output = defined(args.find((a) => a.startsWith("--outputFile=")), "--outputFile").slice("--outputFile=".length);
       mkdirSync(path.dirname(output), { recursive: true });
       writeFileSync(output, JSON.stringify({
         numTotalTests: 2,
@@ -169,7 +169,7 @@ describe("VitestEvaluator", () => {
   });
 
   it("skips a workspace without vitest", async () => {
-    expect((await new VitestEvaluator(new FakeRunner(() => {})).evaluate(tempDir())).isSkipped).toBe(true);
+    expect((await new VitestEvaluator(new FakeRunner(() => undefined)).evaluate(tempDir())).isSkipped).toBe(true);
   });
 });
 
@@ -182,12 +182,12 @@ describe("SonarEvaluator", () => {
 
   it("reads the quality gate and measures with the token as a bearer header", async () => {
     const seen: { url: string; auth: string }[] = [];
-    const http = (async (url: string, init: RequestInit) => {
-      seen.push({ url, auth: (init.headers as Record<string, string>).Authorization! });
+    const http = ((url: string, init: RequestInit) => {
+      seen.push({ url, auth: defined((init.headers as Record<string, string | undefined>).Authorization, "Authorization header") });
       const body = url.includes("qualitygates")
         ? { projectStatus: { status: "ERROR" } }
         : { component: { measures: [{ metric: "bugs", value: "2" }] } };
-      return new Response(JSON.stringify(body));
+      return Promise.resolve(new Response(JSON.stringify(body)));
     }) as typeof fetch;
 
     const result = await new SonarEvaluator({ hostUrl: "https://sonar.example", token: "secret" }, http).evaluate(workspaceWithKey());

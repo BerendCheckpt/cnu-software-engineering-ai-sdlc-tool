@@ -43,7 +43,7 @@ export class LinkRepository {
     if (this.mirror.list().find((e) => e.name.toLowerCase() === name.toLowerCase())?.kind !== "linked") return undefined;
     const { branch, uncommitted } = await this.mirror.workingState(name);
     return uncommitted
-      ? `${uncommitted} ${uncommitted === 1 ? "file is" : "files are"} not committed in ${name}: aisdlc works from the last commit of ${branch}.`
+      ? `${String(uncommitted)} ${uncommitted === 1 ? "file is" : "files are"} not committed in ${name}: aisdlc works from the last commit of ${branch}.`
       : undefined;
   }
 }

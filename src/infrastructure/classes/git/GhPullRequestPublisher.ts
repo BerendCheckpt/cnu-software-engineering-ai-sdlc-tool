@@ -14,7 +14,7 @@ export class GhPullRequestPublisher implements IPullRequestPublisher {
     const remote = await this.runner.run("git", ["remote", "get-url", "origin"], workspace);
     const host = hostOf(remote.stdout.trim());
     if (host !== "github.com") {
-      return `Pushed ${branch}. Open the pull request into ${baseBranch} on ${host || "the remote"} by hand, ` +
+      return `Pushed ${branch}. Open the pull request into ${baseBranch} on ${host ?? "the remote"} by hand, ` +
         `with ${bodyFile} as its description.`;
     }
     const run = await this.runner.run("gh",

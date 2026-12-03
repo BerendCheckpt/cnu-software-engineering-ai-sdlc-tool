@@ -5,7 +5,7 @@
   "description": "Deterministic-first knowledge, migration planning and evaluation tool for small local coding models",
   "type": "module",
   "engines": {
-    "node": ">=22.13"
+    "node": ">=26"
   },
   "bin": {
     "aisdlc": "dist/adapters/cli/main.js"
@@ -14,7 +14,8 @@
     "./frontdoor": "./dist/adapters/frontdoor/index.js"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "node ./node_modules/typescript7/bin/tsc -p tsconfig.json",
+    "lint": "eslint . --max-warnings 0",
     "test": "vitest run --coverage",
     "aisdlc": "node dist/adapters/cli/main.js",
     "mcp": "node dist/adapters/mcp/main.js",
@@ -27,11 +28,15 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@eslint/js": "10.0.1",
     "@types/node": "26.6.6",
     "@types/turndown": "5.0.6",
     "@typescript/typescript6": "6.0.2",
     "@vitest/coverage-v8": "5.1.1",
-    "typescript": "7.0.2",
+    "eslint": "10.16.0",
+    "typescript": "npm:@typescript/typescript6@6.0.2",
+    "typescript-eslint": "8.74.0",
+    "typescript7": "npm:typescript@7.0.2",
     "vitest": "5.1.1"
   }
 }

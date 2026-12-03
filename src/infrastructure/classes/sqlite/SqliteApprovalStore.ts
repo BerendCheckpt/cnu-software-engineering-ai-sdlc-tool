@@ -42,8 +42,9 @@ export class SqliteApprovalStore implements IApprovalStore {
       reason: String(r.reason),
       status: r.status as ApprovalStatus,
       requestedAt: String(r.requested_at),
-      ...(r.decided_by ? { decidedBy: String(r.decided_by) } : {}),
-      ...(r.decided_at ? { decidedAt: String(r.decided_at) } : {}),
+      // TEXT columns: node:sqlite returns them as strings.
+      ...(r.decided_by ? { decidedBy: r.decided_by as string } : {}),
+      ...(r.decided_at ? { decidedAt: r.decided_at as string } : {}),
     });
   }
 }

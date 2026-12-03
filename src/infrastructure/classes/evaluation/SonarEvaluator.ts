@@ -29,6 +29,12 @@ export class SonarEvaluator implements IEvaluator {
   private projectKey(workspace: string): string | undefined {
     const file = path.join(workspace, "sonar-project.properties");
     if (!existsSync(file)) return undefined;
-    return /^sonar\.projectKey\s*=\s*(.+)$/m.exec(readFileSync(file, "utf8"))?.[1]?.trim();
+    const key = "sonar.projectKey";
+    for (const line of readFileSync(file, "utf8").split(/\r?\n/)) {
+      if (!line.startsWith(key)) continue;
+      const rest = line.slice(key.length).trimStart();
+      if (rest.startsWith("=")) return rest.slice(1).trim();
+    }
+    return undefined;
   }
 }

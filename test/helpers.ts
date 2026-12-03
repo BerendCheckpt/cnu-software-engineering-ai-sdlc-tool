@@ -44,10 +44,10 @@ export class FakeCatalog implements ISourceCatalog {
 export class FakeFetcher implements IDocFetcher {
   calls = 0;
   constructor(private readonly markdown: string, private readonly fail = false) {}
-  async fetchMarkdown(): Promise<string> {
+  fetchMarkdown(): Promise<string> {
     this.calls++;
-    if (this.fail) throw new Error("network down");
-    return this.markdown;
+    if (this.fail) return Promise.reject(new Error("network down"));
+    return Promise.resolve(this.markdown);
   }
 }
 
@@ -62,9 +62,9 @@ export const DOTNET_10: DocSource = {
 export class FakeIssueTracker implements IIssueTracker {
   opened: { remoteUrl: string | undefined; title: string; body: string }[] = [];
   constructor(private readonly answer = "https://github.com/org/shop/issues/1") {}
-  async open(remoteUrl: string | undefined, title: string, bodyFile: string): Promise<string> {
+  open(remoteUrl: string | undefined, title: string, bodyFile: string): Promise<string> {
     this.opened.push({ remoteUrl, title, body: readFileSync(bodyFile, "utf8") });
-    return this.answer;
+    return Promise.resolve(this.answer);
   }
 }
 
@@ -72,10 +72,21 @@ export class FakeIssueTracker implements IIssueTracker {
 export function fixLoopFor(options: { maxFixAttempts?: number; tracker?: IIssueTracker; db?: DatabaseSync } = {}): SonarFixLoop {
   return new SonarFixLoop(new SqliteFixLoopStore(options.db ?? openDatabase(":memory:")),
     new QualityPolicy(["BLOCKER", "HIGH"], ["MEDIUM"], options.maxFixAttempts ?? 3), new EscalationReportWriter(),
-    options.tracker ?? new FakeIssueTracker(), path.join(tempDir(), "escalations"), () => {});
+    options.tracker ?? new FakeIssueTracker(), path.join(tempDir(), "escalations"), ignoreProgress);
+}
+
+/** A progress callback that discards every message. */
+export function ignoreProgress(): void {
+  return undefined;
+}
+
+/** Returns `value`, or fails the test with `what` when it is missing. */
+export function defined<T>(value: T | null | undefined, what = "value"): T {
+  if (value === undefined || value === null) throw new Error(`expected ${what} to be defined`);
+  return value;
 }
 
 /** A mirror that only knows its remote, for code that escalates. */
 export function mirrorWithRemote(remote?: string): IRepoMirror {
-  return { remoteUrl: async () => remote } as unknown as IRepoMirror;
+  return { remoteUrl: () => Promise.resolve(remote) } as unknown as IRepoMirror;
 }

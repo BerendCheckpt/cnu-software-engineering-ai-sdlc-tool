@@ -8,11 +8,11 @@ import type { App } from "../src/adapters/types/composition/App.js";
 import { appPaths, createApp } from "../src/adapters/composition.js";
 import { samePath } from "../src/domain/helpers/repository/samePath.js";
 import { EvaluationResult } from "../src/domain/classes/evaluation/EvaluationResult.js";
-import { gitRepo, tempDir } from "./helpers.js";
+import { defined, gitRepo, tempDir } from "./helpers.js";
 
 const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 
-const passing = { kind: "vitest" as const, evaluate: async () => new EvaluationResult("vitest", true, "1/1 passed") };
+const passing = { kind: "vitest" as const, evaluate: () => Promise.resolve(new EvaluationResult("vitest", true, "1/1 passed")) };
 
 describe("a repository folder the engineer already pulled", () => {
   let app: App;
@@ -34,17 +34,17 @@ describe("a repository folder the engineer already pulled", () => {
     app = createApp(appPaths(home), {
       evaluators: [passing],
       cleanup: {
-        sandbox: { ensureAvailable: async () => {} }, restorer: { restore: async () => {} }, formatters: [],
-        gates: { forRun: () => ({ evaluators: [passing], findingSources: [], release: async () => undefined }) },
+        sandbox: { ensureAvailable: () => Promise.resolve() }, restorer: { restore: () => Promise.resolve() }, formatters: [],
+        gates: { forRun: () => ({ evaluators: [passing], findingSources: [], release: () => Promise.resolve(undefined) }) },
       },
     });
   });
 
-  afterEach(() => app.close());
+  afterEach(() => { app.close(); });
 
   const run = (argv: string[], cwd?: string) => {
     const { command, args } = parse(argv);
-    return dispatch(app, command!, args, undefined, cwd);
+    return dispatch(app, defined(command, "command"), args, undefined, cwd);
   };
 
   it("links a folder from inside it, under its own name, once, and reads it like a mirror", async () => {
@@ -74,7 +74,7 @@ describe("a repository folder the engineer already pulled", () => {
 
     app.linkRepository.unlink("shop-copy");
     expect(readFileSync(path.join(twin, "a.txt"), "utf8")).toBe("a\n");
-    expect(() => app.linkRepository.unlink("shop-copy")).toThrow(/No linked folder/);
+    expect(() => { app.linkRepository.unlink("shop-copy"); }).toThrow(/No linked folder/);
   });
 
   it("evaluates from the current folder's last commit, says what is not committed, and leaves the folder alone", async () => {
@@ -85,7 +85,7 @@ describe("a repository folder the engineer already pulled", () => {
 
     const result = await run(["eval", solution.id], path.join(pulled, "src"));
     const [using, note] = result.text.split("\n");
-    const shown = /^using linked repository Shop-App \((.+)\)$/.exec(using!)?.[1];
+    const shown = /^using linked repository Shop-App \((.+)\)$/.exec(defined(using, "first line"))?.[1];
     expect(shown && samePath(shown, pulled)).toBe(true);
     expect(note).toBe(`1 file is not committed in Shop-App: aisdlc works from the last commit of ${branch}.`);
     expect(result.remember?.repo).toBe("Shop-App");
@@ -104,7 +104,7 @@ describe("a repository folder the engineer already pulled", () => {
     expect(result.text).toMatch(/^session: cleanup-[0-9a-f]{8}-\d\d-\d\d-\d{4}-\d{6} .*\nusing linked repository Shop-App/);
     const runId = result.remember?.run;
     expect(runId).toBeDefined();
-    expect(git(path.join(home, "work", "cleanup", runId!, "repo"), "remote", "get-url", "origin")).toBe("https://github.com/org/shop.git");
+    expect(git(path.join(home, "work", "cleanup", defined(runId, "run id"), "repo"), "remote", "get-url", "origin")).toBe("https://github.com/org/shop.git");
     expect(git(pulled, "branch", "--list", "cleanup/*")).toBe("");
   }, 30_000);
 

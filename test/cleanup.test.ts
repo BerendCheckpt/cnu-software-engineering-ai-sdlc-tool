@@ -19,7 +19,7 @@ import { toContainerPath } from "../src/infrastructure/helpers/process/toContain
 import { RunnerCatalog } from "../src/infrastructure/classes/process/RunnerCatalog.js";
 import type { IProcessRunner } from "../src/ports/interfaces/process/IProcessRunner.js";
 import type { ProcessResult } from "../src/ports/interfaces/process/ProcessResult.js";
-import { tempDir } from "./helpers.js";
+import { defined, tempDir } from "./helpers.js";
 
 const policy = loadCleanupPolicy(path.resolve("config", "cleanup.yaml"));
 const classifier = new DiffClassifier(policy.patterns);
@@ -71,7 +71,7 @@ describe("DiffClassifier", () => {
 });
 
 const finding = (file: string, line: number, category: Finding["category"] = "maintainability"): Finding =>
-  ({ source: "sonar", rule: "S1", category, severity: "MAJOR", file, line, message: `issue at ${line}` });
+  ({ source: "sonar", rule: "S1", category, severity: "MAJOR", file, line, message: `issue at ${String(line)}` });
 
 describe("CleanupPlanner", () => {
   it("starts with the formatters, follows the category order and keeps batches small", () => {
@@ -80,7 +80,7 @@ describe("CleanupPlanner", () => {
       finding("b.ts", 1), finding("a.ts", 2), finding("a.ts", 1), finding("a.ts", 3),
       finding("x.ts", 9, "security"), finding("ignored.ts", 1, "readability"),
     ]);
-    expect(batches.map((b) => `${b.category}:${b.findings.map((f) => `${f.file}${f.line}`).join(",")}`)).toEqual([
+    expect(batches.map((b) => `${b.category}:${b.findings.map((f) => `${f.file}${String(f.line)}`).join(",")}`)).toEqual([
       "format:", "security:x.ts9", "maintainability:a.ts1,a.ts2", "maintainability:a.ts3", "maintainability:b.ts1",
     ]);
     expect(batches.map((b) => b.number)).toEqual([0, 1, 2, 3, 4]);
@@ -132,31 +132,31 @@ describe("ValidPr", () => {
 describe("CleanupRun and CleanupBatch", () => {
   it("only moves along its states", () => {
     const run = CleanupRun.start({ id: "r1", repository: "shop", workspace: "/w", branch: "b", baseBranch: "main", baseline: snapshot() });
-    expect(() => run.moveTo("ready")).toThrow(/cannot go from analyzed to ready/);
+    expect(() => { run.moveTo("ready"); }).toThrow(/cannot go from analyzed to ready/);
     run.moveTo("accepted");
     run.moveTo("in-progress");
     run.moveTo("ready");
     run.published("https://github.com/o/r/pull/1");
     expect(run.state).toBe("pushed");
-    expect(() => run.moveTo("abandoned")).toThrow();
+    expect(() => { run.moveTo("abandoned"); }).toThrow();
   });
 
   it("needs a reason to skip and cannot complete a batch that is not open", () => {
     const batch = CleanupBatch.plan("r1", 1, "bug", []);
-    expect(() => batch.complete("abc1234")).toThrow(/not in progress/);
-    expect(() => batch.skip(" ")).toThrow(/reason/);
+    expect(() => { batch.complete("abc1234"); }).toThrow(/not in progress/);
+    expect(() => { batch.skip(" "); }).toThrow(/reason/);
     batch.skip("not worth it");
-    expect(() => batch.skip("again")).toThrow(/already skipped/);
+    expect(() => { batch.skip("again"); }).toThrow(/already skipped/);
   });
 });
 
 class RecordingRunner implements IProcessRunner {
   calls: { command: string; args: string[]; cwd: string }[] = [];
   constructor(private readonly result: Partial<ProcessResult> = {}, private readonly effect?: () => void) {}
-  async run(command: string, args: string[], cwd: string): Promise<ProcessResult> {
+  run(command: string, args: string[], cwd: string): Promise<ProcessResult> {
     this.calls.push({ command, args, cwd });
     this.effect?.();
-    return { exitCode: 0, stdout: "", stderr: "", ...this.result };
+    return Promise.resolve({ exitCode: 0, stdout: "", stderr: "", ...this.result });
   }
 }
 
@@ -172,7 +172,7 @@ describe("ContainerProcessRunner", () => {
     await runner.run(process.execPath, [path.join(workspace, "node_modules", "vitest", "vitest.mjs"), `--outputFile=${output}`], workspace);
     delete process.env.SONAR_TOKEN;
 
-    const call = host.calls[0]!;
+    const call = defined(host.calls[0], "docker call");
     expect(call.command).toBe("docker");
     expect(call.args).toEqual(expect.arrayContaining(["--rm", "--read-only", "--cap-drop", "ALL", "--entrypoint", "node"]));
     expect(call.args.slice(call.args.indexOf("--network"), call.args.indexOf("--network") + 2)).toEqual(["--network", "none"]);
@@ -215,22 +215,22 @@ describe("ContainerProcessRunner", () => {
 
 describe("finding sources", () => {
   it("maps SonarQube issues and hotspots to findings with repository paths", async () => {
-    const http = (async (url: string) => {
-      const body = String(url).includes("/api/issues/search")
+    const http = ((url: string) => {
+      const body = url.includes("/api/issues/search")
         ? { issues: [{ rule: "ts:S1481", severity: "MINOR", type: "CODE_SMELL", component: "k:src/a.ts", line: 3, message: "unused" },
           { rule: "ts:S2259", severity: "MAJOR", type: "BUG", component: "k:src/b.ts", message: "null" }] }
         : { hotspots: [{ ruleKey: "ts:S2068", vulnerabilityProbability: "HIGH", component: "k:src/c.ts", line: 1, message: "password" }] };
-      return new Response(JSON.stringify(body), { status: 200 });
+      return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
     }) as typeof fetch;
     const findings = await new SonarIssueSource(new SonarClient({ hostUrl: "https://sonar", token: "t" }, http), "k").collect();
-    expect(findings.map((f) => `${f.category}:${f.file}:${f.line ?? "-"}`)).toEqual(
+    expect(findings.map((f) => `${f.category}:${f.file}:${String(f.line ?? "-")}`)).toEqual(
       ["readability:src/a.ts:3", "bug:src/b.ts:-", "security:src/c.ts:1"]);
   });
 
   it("records hotspots it may not read as a limitation instead of failing", async () => {
-    const http = (async (url: string) => String(url).includes("/api/hotspots/")
+    const http = ((url: string) => Promise.resolve(url.includes("/api/hotspots/")
       ? new Response("{}", { status: 403 })
-      : new Response(JSON.stringify({ issues: [] }), { status: 200 })) as typeof fetch;
+      : new Response(JSON.stringify({ issues: [] }), { status: 200 }))) as typeof fetch;
     const source = new SonarIssueSource(new SonarClient({ hostUrl: "https://sonar", token: "sqa_x" }, http), "k");
     expect(await source.collect()).toEqual([]);
     expect(source.limitations()).toEqual([expect.stringMatching(/hotspots were not read/)]);
@@ -239,9 +239,11 @@ describe("finding sources", () => {
   it("keeps only where gitleaks found a secret, never the secret", async () => {
     const workspace = tempDir();
     mkdirSync(path.join(workspace, ".aisdlc"));
-    const runner = new RecordingRunner({}, () => writeFileSync(path.join(workspace, ".aisdlc", "gitleaks.json"), JSON.stringify([
-      { RuleID: "generic-api-key", Description: "Generic API Key", File: "/work/src/config.ts", StartLine: 4, Secret: "REDACTED" },
-    ])));
+    const runner = new RecordingRunner({}, () => {
+      writeFileSync(path.join(workspace, ".aisdlc", "gitleaks.json"), JSON.stringify([
+        { RuleID: "generic-api-key", Description: "Generic API Key", File: "/work/src/config.ts", StartLine: 4, Secret: "REDACTED" },
+      ]));
+    });
     const findings = await new GitleaksSource(runner).collect(workspace);
     expect(findings).toEqual([{ source: "gitleaks", rule: "generic-api-key", category: "security", severity: "CRITICAL",
       file: "src/config.ts", line: 4, message: "Generic API Key" }]);

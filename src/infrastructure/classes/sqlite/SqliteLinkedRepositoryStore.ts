@@ -2,7 +2,8 @@ import type { DatabaseSync } from "node:sqlite";
 import type { LinkedRepository } from "../../../domain/interfaces/repository/LinkedRepository.js";
 import type { ILinkedRepositoryStore } from "../../../ports/interfaces/repository/ILinkedRepositoryStore.js";
 
-type Row = { name: string; path: string; linked_at: string };
+/** Every column of `linked_repositories` is TEXT. */
+interface Row { [column: string]: string; name: string; path: string; linked_at: string }
 
 /** Linked folders by name. Names are matched without case, like folder names on Windows. */
 export class SqliteLinkedRepositoryStore implements ILinkedRepositoryStore {

@@ -19,7 +19,7 @@ export class HttpDocFetcher implements IDocFetcher {
 
   async fetchMarkdown(url: URL): Promise<string> {
     const html = await this.fetchHtml(url);
-    if (html.length > MAX_BYTES) throw new Error(`${url} is larger than ${MAX_BYTES} bytes.`);
+    if (html.length > MAX_BYTES) throw new Error(`${url} is larger than ${String(MAX_BYTES)} bytes.`);
     return this.turndown.turndown(this.mainContent(html));
   }
 
@@ -33,10 +33,10 @@ export class HttpDocFetcher implements IDocFetcher {
         url = this.policy.check(new URL(location, url).href);
         continue;
       }
-      if (!response.ok) throw new Error(`${url} answered ${response.status}.`);
+      if (!response.ok) throw new Error(`${url} answered ${String(response.status)}.`);
       return response.text();
     }
-    throw new Error(`${start} redirected more than ${MAX_REDIRECTS} times.`);
+    throw new Error(`${start} redirected more than ${String(MAX_REDIRECTS)} times.`);
   }
 
   private mainContent(html: string): string {

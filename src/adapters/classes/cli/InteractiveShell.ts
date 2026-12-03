@@ -107,12 +107,12 @@ export class InteractiveShell {
         return true;
     }
     try {
-      const { command: name, args } = parse(words);
-      this.fill(name!, args.positionals, args.options);
-      const result = await dispatch(this.app, name!, args, (question) => this.read(question).then((a) => a ?? ""),
+      const { command: name = command, args } = parse(words);
+      this.fill(name, args.positionals, args.options);
+      const result = await dispatch(this.app, name, args, (question) => this.read(question).then((a) => a ?? ""),
         this.options.cwd);
       this.print(result.text);
-      this.remember(name!, args.positionals, args.options, result.remember);
+      this.remember(name, args.positionals, args.options, result.remember);
     } catch (error) {
       this.print(errorMessage(error));
     }
@@ -123,9 +123,10 @@ export class InteractiveShell {
   complete(line: string): [string[], string] {
     const words = line.split(/\s+/);
     const word = words.at(-1) ?? "";
+    const subcommands = SUBCOMMANDS[words[0] ?? ""];
     let candidates: string[];
     if (words.length <= 1) candidates = [...COMMANDS.map((c) => c.name), ...BUILT_INS];
-    else if (words.length === 2 && SUBCOMMANDS[words[0]!]) candidates = SUBCOMMANDS[words[0]!]!;
+    else if (words.length === 2 && subcommands) candidates = subcommands;
     else if (word.startsWith("-")) candidates = OPTION_NAMES;
     else candidates = Object.values(this.context).filter((v): v is string => Boolean(v));
     return [candidates.filter((c) => c.startsWith(word)), word];
@@ -144,11 +145,12 @@ export class InteractiveShell {
     }
     if ((command === "approve" || command === "deny") && positionals.length === 0) {
       const open = this.app.approvals.open();
-      if (open.length !== 1) {
+      const only = open.length === 1 ? open[0] : undefined;
+      if (!only) {
         throw new Error(open.length ? `Several approvals are open; name one:\n${open.map((a) => `  ${a.id} ${a.kind} ${a.target}`).join("\n")}`
           : "Nothing waits for approval.");
       }
-      positionals.push(open[0]!.id);
+      positionals.push(only.id);
     }
   }
 
@@ -167,13 +169,13 @@ export class InteractiveShell {
       return;
     }
     if (value) this.context[key] = value;
-    else delete this.context[key];
+    else this.context[key] = undefined;
     this.print(this.describeContext());
   }
 
   private describeContext(): string {
     const entries = Object.entries(this.context).filter(([, v]) => v);
-    return entries.length ? entries.map(([k, v]) => `${k}: ${v}`).join("\n") : "Nothing remembered yet.";
+    return entries.length ? entries.map(([k, v]) => `${k}: ${String(v)}`).join("\n") : "Nothing remembered yet.";
   }
 
   private promptText(): string {

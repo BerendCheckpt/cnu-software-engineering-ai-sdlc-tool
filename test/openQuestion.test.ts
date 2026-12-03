@@ -87,7 +87,7 @@ describe("QuestionIndex", () => {
   it("reads answer ids such as A1, and refuses a row without an id", () => {
     expect(statuses(["| [A1](#a1-feed) | ✅ **ANSWERED** | a |"])).toEqual([["A1", "answered", undefined]]);
     expect(QuestionIndex.parse("| # | Status | Topic |\n|---|---|---|\n| see below | open | a |\n"))
-      .toMatchObject({ kind: "unrecognised", reason: expect.stringContaining("without a question id") });
+      .toMatchObject({ kind: "unrecognised", reason: expect.stringContaining("without a question id") as string });
   });
 
   it("reports a file without an index table", () => {

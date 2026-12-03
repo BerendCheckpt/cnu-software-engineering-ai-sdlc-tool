@@ -126,8 +126,9 @@ export function createApp(paths: AppPaths = appPaths(), options: AppOptions = {}
     options.issueTracker ?? new GhIssueTracker(runner, paths.home), path.join(paths.work, "escalations"));
   const prepareWorkspace = new PrepareWorkspace(paths.work, solutions, mirror);
   // A solution is checked exactly like a clean-up batch: the same gates, in the same containers (ADR 0008).
-  const runEvaluations = options.evaluators
-    ? new RunEvaluations(paths.work, solutions, () => ({ evaluators: options.evaluators!, findingSources: [] }), ON_HOST,
+  const { evaluators } = options;
+  const runEvaluations = evaluators
+    ? new RunEvaluations(paths.work, solutions, () => ({ evaluators, findingSources: [] }), ON_HOST,
       fixLoop, mirror)
     : new RunEvaluations(paths.work, solutions, (id) => parts.gates.forRun(id, "solution"), parts, fixLoop, mirror);
   const writeReport = new WriteReport(paths.work, solutions, new MarkdownReportWriter(), fixLoops);
@@ -176,7 +177,7 @@ export function createApp(paths: AppPaths = appPaths(), options: AppOptions = {}
     cleanup,
     progress,
     sessionLog,
-    close: () => db.close(),
+    close: () => { db.close(); },
   };
 }
 
@@ -227,4 +228,4 @@ function containerParts(paths: AppPaths, host: ExecFileRunner): CleanupParts {
 }
 
 /** For gates given in `AppOptions.evaluators`: fakes that need no container and no packages. */
-const ON_HOST = { sandbox: { ensureAvailable: async () => {} }, restorer: { restore: async () => {} } };
+const ON_HOST = { sandbox: { ensureAvailable: () => Promise.resolve() }, restorer: { restore: () => Promise.resolve() } };

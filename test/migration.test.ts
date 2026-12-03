@@ -18,7 +18,7 @@ import { ExecFileRunner } from "../src/infrastructure/classes/process/ExecFileRu
 import { openDatabase } from "../src/infrastructure/helpers/sqlite/openDatabase.js";
 import { SqliteApprovalStore } from "../src/infrastructure/classes/sqlite/SqliteApprovalStore.js";
 import { SqliteDocStore } from "../src/infrastructure/classes/sqlite/SqliteDocStore.js";
-import { FakeCatalog, gitRepo, tempDir } from "./helpers.js";
+import { defined, FakeCatalog, gitRepo, tempDir } from "./helpers.js";
 
 const source = (id: string, version: string): DocSource =>
   ({ id, framework: "dotnet", version, url: `https://learn.microsoft.com/${id}` });
@@ -82,7 +82,7 @@ describe("PlanMigration", () => {
 
   it("escalates a migration that is not grounded in official documentation", async () => {
     const outcome = await planner.execute({ from: "cobol", to: "net10", repository: "shop-api" });
-    expect(outcome).toEqual({ kind: "escalate", reason: expect.stringContaining("No migration from cobol to net10") });
+    expect(outcome).toEqual({ kind: "escalate", reason: expect.stringContaining("No migration from cobol to net10") as string });
   });
 
   it("hands the retailer-plugin pair to its agent, without docs or a mirror, in any case", async () => {
@@ -97,7 +97,7 @@ describe("PlanMigration", () => {
     expect(outcome.kind).toBe("docs-missing");
     if (outcome.kind !== "docs-missing") return;
     expect(outcome.missing).toEqual(["dotnet-10-compat"]);
-    expect(approvals.get(outcome.approvalIds[0]!)?.status).toBe("pending");
+    expect(approvals.get(defined(outcome.approvalIds[0], "approval id"))?.status).toBe("pending");
   });
 
   it("escalates when an official source for a required doc is unknown", async () => {
@@ -200,7 +200,7 @@ Use \`System.Text.Json\` instead.`;
       const steps = ported((await plan("noisy-app", NOISY_REPO)).steps);
       expect(steps.map((s) => s.heading))
         .toEqual(["BinaryFormatter removed", "Extensions › ProviderAliasAttribute moved to another assembly"]);
-      expect(steps[0]!.locations.map((l) => `${l.path}:${l.line}`).sort())
+      expect(defined(steps[0], "first step").locations.map((l) => `${l.path}:${String(l.line)}`).sort())
         .toEqual(["README.md:1", "src/Cache.cs:1", "src/Cache.cs:2"]);
     });
 
@@ -233,11 +233,11 @@ Use \`System.Text.Json\` instead.`;
       });
       const item = steps.find((s) => s.heading === "Extensions › BackgroundService runs all of ExecuteAsync as a Task");
       expect(item?.docUrl).toBe("https://learn.microsoft.com/extensions/10.0/backgroundservice");
-      expect(item?.locations.map((l) => `${l.path}:${l.line}`)).toEqual(["src/Worker.cs:1", "src/Worker.cs:3"]);
+      expect(item?.locations.map((l) => `${l.path}:${String(l.line)}`)).toEqual(["src/Worker.cs:1", "src/Worker.cs:3"]);
     });
 
     it("ignores terms named in many sections and lists them in the plan", async () => {
-      const markdown = [1, 2, 3, 4].map((n) => `## Change ${n}\n\nThe \`HostBuilder\` now sets \`Option${n}Flag\`.`).join("\n\n");
+      const markdown = [1, 2, 3, 4].map((n) => `## Change ${String(n)}\n\nThe \`HostBuilder\` now sets \`Option${String(n)}Flag\`.`).join("\n\n");
       const outcome = await plan("host-app", { "src/Host.cs": "var builder = new HostBuilder();\n" }, markdown);
       expect(outcome.steps).toEqual([]);
       const report = readFileSync(outcome.reportPath, "utf8");
@@ -252,19 +252,19 @@ Use \`System.Text.Json\` instead.`;
     });
 
     it("asks a question when a section names only too-common terms the repository uses", async () => {
-      const markdown = [1, 2, 3].map((n) => `## Change ${n}\n\nThe \`HostBuilder\` now sets \`Option${n}Flag\`.`)
+      const markdown = [1, 2, 3].map((n) => `## Change ${String(n)}\n\nThe \`HostBuilder\` now sets \`Option${String(n)}Flag\`.`)
         .concat("## HostBuilder defaults\n\nThe `HostBuilder` defaults changed.").join("\n\n");
       const outcome = await plan("host-app", { "src/Host.cs": "var builder = new HostBuilder();\n" }, markdown);
 
       expect(outcome.steps).toEqual([expect.objectContaining({ heading: "HostBuilder defaults", decision: "question" })]);
-      expect(outcome.questions).toEqual([{ id: "Q1", status: "needs-attention", topic: expect.stringContaining("HostBuilder") }]);
+      expect(outcome.questions).toEqual([{ id: "Q1", status: "needs-attention", topic: expect.stringContaining("HostBuilder") as string }]);
       const report = readFileSync(outcome.reportPath, "utf8");
       expect(report).toContain("| question | HostBuilder defaults | Q1 |");
       expect(QuestionIndex.parse(report)).toEqual({ kind: "index", questions: outcome.questions });
     });
 
     it("asks nothing when the repository does not use the too-common terms", async () => {
-      const markdown = [1, 2, 3].map((n) => `## Change ${n}\n\nThe \`HostBuilder\` now sets \`Option${n}Flag\`.`)
+      const markdown = [1, 2, 3].map((n) => `## Change ${String(n)}\n\nThe \`HostBuilder\` now sets \`Option${String(n)}Flag\`.`)
         .concat("## HostBuilder defaults\n\nThe `HostBuilder` defaults changed.").join("\n\n");
       const outcome = await plan("plain-app", { "src/App.cs": "class App { }\n" }, markdown);
       expect(outcome.steps).toEqual([]);

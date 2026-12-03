@@ -71,7 +71,7 @@ export class SqliteSolutionStore implements ISolutionStore {
       .prepare("SELECT * FROM evaluations WHERE solution_id = ? ORDER BY created_at")
       .all(solutionId) as Row[];
     return rows.map((r) => new EvaluationResult(
-      r.kind as EvaluationKind, r.passed === 1, String(r.digest), r.report_path ? String(r.report_path) : undefined));
+      r.kind as EvaluationKind, r.passed === 1, String(r.digest), r.report_path ? r.report_path as string : undefined));
   }
 
   saveApplication(a: Application): void {
@@ -87,7 +87,8 @@ export class SqliteSolutionStore implements ISolutionStore {
       repository: String(r.repository),
       commit: String(r.commit_sha),
       files: JSON.parse(String(r.files)) as string[],
-      ...(r.pull_request_url ? { pullRequestUrl: String(r.pull_request_url) } : {}),
+      // A TEXT column: node:sqlite returns it as a string.
+      ...(r.pull_request_url ? { pullRequestUrl: r.pull_request_url as string } : {}),
     }));
   }
 

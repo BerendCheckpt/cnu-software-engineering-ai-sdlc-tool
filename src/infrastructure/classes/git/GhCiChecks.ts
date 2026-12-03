@@ -25,7 +25,7 @@ export class GhCiChecks implements ICiChecks {
   async read(workspace: string, pullRequest: string): Promise<CiResult> {
     const remote = await this.runner.run("git", ["remote", "get-url", "origin"], workspace);
     const repository = gitHubRepository(remote.stdout.trim());
-    if (!repository || !/^https:\/\/github\.com\//.test(pullRequest)) {
+    if (!repository || !pullRequest.startsWith("https://github.com/")) {
       return { state: "unsupported", reason: `${pullRequest} is not a GitHub pull request; look at its CI by hand` };
     }
     const result = await this.runner.run("gh",
@@ -33,7 +33,7 @@ export class GhCiChecks implements ICiChecks {
     const checks = parse(result.stdout);
     if (!checks) {
       if (/no checks reported/i.test(result.stderr)) return { state: "none" };
-      throw new Error(`gh pr checks failed: ${result.stderr.trim() || `exit code ${result.exitCode}`}`);
+      throw new Error(`gh pr checks failed: ${result.stderr.trim() || `exit code ${String(result.exitCode)}`}`);
     }
     const counted = checks.filter((c) => c.bucket !== "skipping");
     if (!counted.length) return { state: "none" };
@@ -50,7 +50,7 @@ export class GhCiChecks implements ICiChecks {
     const job = /\/job\/(\d+)/.exec(check.link ?? "")?.[1];
     if (!job) return `No job log found; see ${check.link ?? "the pull request's checks"}`;
     const result = await this.runner.run("gh", ["run", "view", "--repo", repository, "--job", job, "--log-failed"], workspace);
-    if (result.exitCode !== 0) return `The job log could not be read (${firstLine(result.stderr)}); see ${check.link}`;
+    if (result.exitCode !== 0) return `The job log could not be read (${firstLine(result.stderr)}); see ${String(check.link)}`;
     // Each line starts with the job and step name; the step name stays, it says where the failure is.
     return result.stdout.trimEnd().split(/\r?\n/).slice(-LOG_TAIL).join("\n");
   }

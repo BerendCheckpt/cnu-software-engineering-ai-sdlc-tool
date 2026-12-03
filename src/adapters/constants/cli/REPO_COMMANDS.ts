@@ -22,7 +22,7 @@ export const REPO_COMMANDS: CliCommand[] = [
         }
         case "unlink":
           app.linkRepository.unlink(positional(args, 1, "repository name"));
-          return `Unlinked ${args.positionals[1]}. The folder itself was not touched.`;
+          return `Unlinked ${String(args.positionals[1])}. The folder itself was not touched.`;
         case "list": {
           const entries = app.linkRepository.list();
           return entries.length ? entries.map((e) => `${e.name} (${e.kind}): ${e.path}`).join("\n") : "No mirrors or linked folders.";

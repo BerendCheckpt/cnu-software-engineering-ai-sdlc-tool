@@ -36,8 +36,8 @@ export class NextBatch {
     run.moveTo("in-progress");
     this.store.saveBatch(next);
     this.store.saveRun(run);
-    this.progress.emit(`batch ${next.number}`, "started",
-      `${next.category}, ${next.findings.length} findings (${next.number} of ${batches.length - 1})`);
+    this.progress.emit(`batch ${String(next.number)}`, "started",
+      `${next.category}, ${String(next.findings.length)} findings (${String(next.number)} of ${String(batches.length - 1)})`);
 
     if (next.category !== "format") return this.work(run, next);
     const applied: string[] = [];

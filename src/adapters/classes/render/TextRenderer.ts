@@ -45,7 +45,7 @@ export class TextRenderer {
         lines.push(`Evaluated. A human accepts it with: aisdlc solution-accept ${solutionId}`);
         break;
       case "fix-required":
-        lines.push(`Fix attempt ${o.loop.failures} of ${o.loop.maxFixAttempts}. Fix the issues above, save the new diff with ` +
+        lines.push(`Fix attempt ${String(o.loop.failures)} of ${String(o.loop.maxFixAttempts)}. Fix the issues above, save the new diff with ` +
           `revise, then evaluate again: aisdlc eval ${solutionId} --repo ${repository}` +
           (o.loop.failures === o.loop.maxFixAttempts ? ". One more failure goes to a human." : ""));
         break;
@@ -70,7 +70,7 @@ export class TextRenderer {
   }
 
   locations(locations: CodeLocation[]): string {
-    return locations.length ? locations.map((l) => `${l.path}:${l.line}: ${l.text}`).join("\n") : "no matches";
+    return locations.length ? locations.map((l) => `${l.path}:${String(l.line)}: ${l.text}`).join("\n") : "no matches";
   }
 
   approval(a: Approval): string {
@@ -95,8 +95,8 @@ export class TextRenderer {
       case "plan":
       {
         const count = (d: string) => outcome.steps.filter((s) => s.decision === d).length;
-        return `Plan with ${count("port")} step(s) to port, ${count("drop")} dropped, ` +
-          `${outcome.questions.length} open question(s): ${outcome.reportPath}`;
+        return `Plan with ${String(count("port"))} step(s) to port, ${String(count("drop"))} dropped, ` +
+          `${String(outcome.questions.length)} open question(s): ${outcome.reportPath}`;
       }
     }
   }

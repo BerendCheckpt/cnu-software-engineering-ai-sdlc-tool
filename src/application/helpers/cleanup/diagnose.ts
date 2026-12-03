@@ -13,7 +13,7 @@ export function diagnose(failed: FixAttempt[]): string[] {
   const lines = last.blocking.map((f) => {
     const openIn = failed.filter((a) => a.blocking.some((b) => key(b) === key(f))).length;
     const file = f.file && !touched.includes(f.file) ? `; its file ${f.file} was never changed` : "";
-    return `${where(f)}: still open in ${openIn} of ${failed.length} tries${file}`;
+    return `${where(f)}: still open in ${String(openIn)} of ${String(failed.length)} tries${file}`;
   });
   if (last.problems.length) {
     lines.push(last.blocking.length

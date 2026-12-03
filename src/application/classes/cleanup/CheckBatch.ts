@@ -43,7 +43,7 @@ export class CheckBatch {
     if (waiting) throw new DomainError(waitingMessage(run.id, waiting));
     const batch = batches.find((b) => b.isOpen);
     if (!batch?.baseSha) throw new DomainError("No batch is open. Start one with: cleanup next");
-    const step = `check batch ${batch.number}`;
+    const step = `check batch ${String(batch.number)}`;
     this.progress.emit(step, "started", batch.category);
 
     const diff = await this.git.diffSince(run.workspace, batch.baseSha);
@@ -78,14 +78,14 @@ export class CheckBatch {
       if (loop.kind === "engineer") {
         batch.waitForEngineer();
         this.store.saveBatch(batch);
-        this.progress.emit(step, "failed", `try ${loop.tries} of ${loop.maxTries}, waiting for the engineer: ${summary}`);
+        this.progress.emit(step, "failed", `try ${String(loop.tries)} of ${String(loop.maxTries)}, waiting for the engineer: ${summary}`);
         return {
           kind: "waiting", batch, problems, open: withCode(run.workspace, open), tries: loop.tries, history,
           diagnosis: diagnose(failed),
         };
       }
       this.store.saveBatch(batch);
-      this.progress.emit(step, "failed", `try ${loop.tries} of ${loop.maxTries}: ${summary}`);
+      this.progress.emit(step, "failed", `try ${String(loop.tries)} of ${String(loop.maxTries)}: ${summary}`);
       return {
         kind: "regression", batch, problems, open: withCode(run.workspace, open), tries: loop.tries, maxTries: loop.maxTries,
         history,
@@ -97,7 +97,7 @@ export class CheckBatch {
     run.acceptMeasurement(current);
     this.store.saveBatch(batch);
     this.store.saveRun(run);
-    this.progress.emit(step, "done", `committed, ${fixed} fixed` +
+    this.progress.emit(step, "done", `committed, ${String(fixed)} fixed` +
       (gates.length ? `; flagged for review: ${gates.map((g) => g.gate).join(", ")}` : ""));
     return { kind: "committed", batch, fixed };
   }

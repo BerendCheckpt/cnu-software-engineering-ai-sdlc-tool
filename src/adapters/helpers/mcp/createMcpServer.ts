@@ -5,7 +5,11 @@ import { errorMessage } from "../../../shared/helpers/errors/errorMessage.js";
 import { TextRenderer } from "../../classes/render/TextRenderer.js";
 import type { App } from "../../types/composition/App.js";
 
-type ToolResult = { content: { type: "text"; text: string }[]; isError?: boolean };
+interface ToolResult {
+  [key: string]: unknown;
+  content: { type: "text"; text: string }[];
+  isError?: boolean;
+}
 
 /**
  * The eight tools a model gets (ADR 0002). Descriptions are one line because they are sent with every request.
@@ -94,7 +98,7 @@ async function run(work: () => string | Promise<string>): Promise<ToolResult> {
   try {
     return { content: [{ type: "text", text: await work() }] };
   } catch (error) {
-    const text = error instanceof DomainError ? error.message : `Tool failed: ${errorMessage(error).split("\n")[0]}`;
+    const text = error instanceof DomainError ? error.message : `Tool failed: ${errorMessage(error).split("\n")[0] ?? ""}`;
     return { content: [{ type: "text", text }], isError: true };
   }
 }

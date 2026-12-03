@@ -28,14 +28,14 @@ async function watch(app: App, given: string | undefined): Promise<number> {
   }
   console.log(`Watching ${session} (${app.sessionLog.file(session)}). Ctrl+C to stop.`);
   const stop = new AbortController();
-  process.once("SIGINT", () => stop.abort());
-  await app.sessionLog.follow(session, (line) => console.log(line), stop.signal);
+  process.once("SIGINT", () => { stop.abort(); });
+  await app.sessionLog.follow(session, (line) => { console.log(line); }, stop.signal);
   return 0;
 }
 
 async function main(): Promise<number> {
   const argv = process.argv.slice(2);
-  const interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY);
+  const interactive = process.stdin.isTTY && process.stdout.isTTY;
   // `aisdlc --session <name>` on its own names the session of the whole interactive shell.
   const shellSession = argv.length === 2 && argv[0] === "--session" ? argv[1] : undefined;
   if (argv.length === 0 || shellSession) {

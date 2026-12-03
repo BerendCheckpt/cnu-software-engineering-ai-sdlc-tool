@@ -1,5 +1,5 @@
 import { cpSync } from "node:fs";
-import { createServer, request, type Server } from "node:http";
+import { createServer, request, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -9,31 +9,36 @@ import { FrontDoor } from "../src/adapters/classes/frontdoor/FrontDoor.js";
 import { ChatGateway } from "../src/adapters/classes/gateway/ChatGateway.js";
 import { upstreamTarget } from "../src/adapters/helpers/gateway/upstreamTarget.js";
 import { EvaluationResult } from "../src/domain/classes/evaluation/EvaluationResult.js";
-import { gitRepo, tempDir } from "./helpers.js";
+import { defined, gitRepo, tempDir } from "./helpers.js";
 
 interface Received { url: string; authorization?: string; body: Record<string, unknown> }
 
 /** Stands in for cnu-claude-agent: records the request and answers in its SSE shape. */
 function fakeAgent(received: Received[]): Server {
-  return createServer(async (req, res) => {
+  const handle = async (req: IncomingMessage, res: ServerResponse) => {
     let raw = "";
-    for await (const chunk of req) raw += chunk;
-    received.push({ url: req.url!, authorization: req.headers.authorization, body: raw ? JSON.parse(raw) : {} });
+    for await (const chunk of req) raw += String(chunk);
+    received.push({ url: defined(req.url, "request url"), authorization: req.headers.authorization,
+      body: raw ? JSON.parse(raw) as Record<string, unknown> : {} });
     res.writeHead(200, { "content-type": "text/event-stream" });
     res.write(`event: tool\ndata: ${JSON.stringify({ type: "tool", tool: "Read" })}\n\n`);
     res.end(`event: result\ndata: ${JSON.stringify({ sessionId: "s1", costUsd: 0.01, turns: 3, reply: "from model" })}\n\n`);
-  });
+  };
+  return createServer((req, res) => { void handle(req, res); });
 }
 
 const listen = (server: Server) =>
-  new Promise<string>((resolve) => server.listen(0, "127.0.0.1", () =>
-    resolve(`http://127.0.0.1:${(server.address() as AddressInfo).port}`)));
+  new Promise<string>((resolve) => {
+    server.listen(0, "127.0.0.1", () => {
+      resolve(`http://127.0.0.1:${String((server.address() as AddressInfo).port)}`);
+    });
+  });
 
 /** The same reading as benchmarking-local-models' parseSse. */
 function events(text: string): { event: string; data: Record<string, unknown> }[] {
   return text.split(/\r?\n\r?\n/).filter(Boolean).map((block) => ({
     event: /^event:\s*(.+)$/m.exec(block)?.[1] ?? "message",
-    data: JSON.parse(/^data:\s*(.+)$/m.exec(block)?.[1] ?? "null"),
+    data: JSON.parse(/^data:\s*(.+)$/m.exec(block)?.[1] ?? "null") as Record<string, unknown>,
   }));
 }
 
@@ -48,12 +53,12 @@ describe("ChatGateway", () => {
     const home = tempDir();
     cpSync(path.resolve("config"), path.join(home, "config"), { recursive: true });
     gitRepo(path.join(home, "mirrors"), "shop-api", { "README.md": "shop\n" });
-    const passingGate = { kind: "xunit" as const, evaluate: async () => new EvaluationResult("xunit", true, "3/3 passed") };
+    const passingGate = { kind: "xunit" as const, evaluate: () => Promise.resolve(new EvaluationResult("xunit", true, "3/3 passed")) };
     app = createApp(appPaths(home), { evaluators: [passingGate] });
 
     received = [];
     agent = fakeAgent(received);
-    const chat = new ChatGateway(new FrontDoor(app.lookup), await listen(agent), () => {});
+    const chat = new ChatGateway(new FrontDoor(app.lookup), await listen(agent), () => undefined);
     gateway = createServer((req, res) => void chat.handle(req, res));
     gatewayUrl = await listen(gateway);
   });
@@ -116,7 +121,7 @@ describe("ChatGateway", () => {
 
   it("answers the non-streaming contract too", async () => {
     await acceptOrdersSolutionDirectly(app);
-    const body = await (await post({ message: "add minimal API endpoint for orders" }, "")).json();
+    const body: unknown = await (await post({ message: "add minimal API endpoint for orders" }, "")).json();
     expect(body).toMatchObject({ turns: 0, route: "front-door" });
   });
 
@@ -174,7 +179,7 @@ function rawStatus(base: string, requestTarget: string): Promise<number> {
   return new Promise((resolve, reject) => {
     const req = request({ hostname, port, path: requestTarget, method: "GET" }, (res) => {
       res.resume();
-      res.on("end", () => resolve(res.statusCode ?? 0));
+      res.on("end", () => { resolve(res.statusCode ?? 0); });
     });
     req.on("error", reject);
     req.end();

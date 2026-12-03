@@ -13,24 +13,24 @@ import { FakeIssueTracker, gitRepo, tempDir } from "./helpers.js";
 /** Stands in for SonarQube: a HACK in `src/` is a HIGH security issue, a TODO a MEDIUM code smell. */
 const sonar = {
   name: "sonar",
-  async collect(workspace: string): Promise<Finding[]> {
+  collect(workspace: string): Promise<Finding[]> {
     const src = path.join(workspace, "src");
-    return readdirSync(src).flatMap((file) => readFileSync(path.join(src, file), "utf8").split("\n").flatMap((line, i) => {
+    return Promise.resolve(readdirSync(src).flatMap((file) => readFileSync(path.join(src, file), "utf8").split("\n").flatMap((line, i): Finding[] => {
       const at = { source: "sonar", file: `src/${file}`, line: i + 1, message: line.trim() };
       if (line.includes("HACK")) return [{ ...at, rule: "S2068", category: "security" as const, severity: "HIGH" }];
       if (line.includes("TODO")) return [{ ...at, rule: "S1135", category: "maintainability" as const, severity: "MEDIUM" }];
       return [];
-    }));
+    })));
   },
 };
 
-const tests = { kind: "vitest" as const, evaluate: async () => new EvaluationResult("vitest", true, "1/1 passed") };
+const tests = { kind: "vitest" as const, evaluate: () => Promise.resolve(new EvaluationResult("vitest", true, "1/1 passed")) };
 
 class FakeGates implements ICleanupGateFactory {
   released = 0;
   forRun(): CleanupGates {
     return { evaluators: [tests], findingSources: [sonar], sonarProjectUrl: "http://sonar/project/issues?id=x",
-      sonarProject: "aisdlc-cleanup-x", release: async () => { this.released++; return undefined; } };
+      sonarProject: "aisdlc-cleanup-x", release: () => { this.released++; return Promise.resolve(undefined); } };
   }
 }
 
@@ -69,13 +69,13 @@ describe("the fix loop of a clean-up", () => {
     tracker = new FakeIssueTracker();
     gates = new FakeGates();
     app = createApp(appPaths(home), {
-      cleanup: { sandbox: { ensureAvailable: async () => {} }, restorer: { restore: async () => {} }, gates, formatters: [] },
+      cleanup: { sandbox: { ensureAvailable: () => Promise.resolve() }, restorer: { restore: () => Promise.resolve() }, gates, formatters: [] },
       issueTracker: tracker,
     });
   };
 
-  beforeEach(() => start());
-  afterEach(() => app.close());
+  beforeEach(() => { start(); });
+  afterEach(() => { app.close(); });
 
   const edit = (workspace: string, change: (text: string) => string) => {
     const file = path.join(workspace, "src", "calc.ts");

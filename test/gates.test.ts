@@ -22,9 +22,9 @@ import { fixLoopFor, mirrorWithRemote, tempDir } from "./helpers.js";
 class RecordingRunner implements IProcessRunner {
   calls: { command: string; args: string[] }[] = [];
   constructor(private readonly result: Partial<ProcessResult> = {}) {}
-  async run(command: string, args: string[]): Promise<ProcessResult> {
+  run(command: string, args: string[]): Promise<ProcessResult> {
     this.calls.push({ command, args });
-    return { exitCode: 0, stdout: "", stderr: "", ...this.result };
+    return Promise.resolve({ exitCode: 0, stdout: "", stderr: "", ...this.result });
   }
 }
 
@@ -42,7 +42,7 @@ describe("Angular test gate", () => {
       " \u001b[31mFAIL\u001b[39m  src/app/counter.spec.ts > CounterService > adds the numbers 12ms",
       " Test Files  1 failed | 3 passed (4)",
       "      Tests  1 failed | 11 passed (12)",
-    ].join("\n").replace(/\u001b\[[0-9;]*m/g, "");
+    ].join("\n").replace(new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g"), "");
     expect(summarize(output)).toEqual({ total: 12, failed: 1, failing: ["src/app/counter.spec.ts > CounterService > adds the numbers"] });
     expect(summarize("      Tests  12 passed (12)")).toEqual({ total: 12, failed: 0, failing: [] });
     expect(summarize("no summary here")).toBeUndefined();
@@ -95,8 +95,8 @@ describe("node:test gate", () => {
 });
 
 describe("SonarQube for .NET", () => {
-  const client = new SonarClient({ hostUrl: "http://localhost:9000", token: "t" }, (async () =>
-    new Response(JSON.stringify({ projectStatus: { status: "OK" }, component: { measures: [] } }), { status: 200 })) as typeof fetch);
+  const client = new SonarClient({ hostUrl: "http://localhost:9000", token: "t" }, () =>
+    Promise.resolve(new Response(JSON.stringify({ projectStatus: { status: "OK" }, component: { measures: [] } }), { status: 200 })));
 
   it("scans a .NET repository with begin, build and end in the .NET scanner image", async () => {
     const workspace = tempDir();
@@ -120,10 +120,10 @@ describe("RunEvaluations in a sandbox", () => {
     const store = new SqliteSolutionStore(openDatabase(":memory:"));
     const solution = new ProposeSolution(store).execute("migrate", "Migrate", "");
     const order: string[] = [];
-    const gate = { kind: "xunit" as const, evaluate: async () => { order.push("gate"); return new EvaluationResult("xunit", true, "1/1 passed"); } };
+    const gate = { kind: "xunit" as const, evaluate: () => { order.push("gate"); return Promise.resolve(new EvaluationResult("xunit", true, "1/1 passed")); } };
     const environment = {
-      sandbox: { ensureAvailable: async () => { order.push("sandbox"); } },
-      restorer: { restore: async () => { order.push("restore"); } },
+      sandbox: { ensureAvailable: () => { order.push("sandbox"); return Promise.resolve(); } },
+      restorer: { restore: () => { order.push("restore"); return Promise.resolve(); } },
     };
     let madeFor = "";
     await new RunEvaluations(tempDir(), store, (id) => { madeFor = id; return { evaluators: [gate], findingSources: [] }; }, environment,

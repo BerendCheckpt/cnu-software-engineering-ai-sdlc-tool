@@ -26,7 +26,7 @@ export const DOCS_COMMANDS: CliCommand[] = [
       if (action === "reindex") {
         const { reindexed, notArchived, failed } = app.reindexDocs.execute();
         return [
-          ...reindexed.map((r) => `${r.id}: ${r.chunks} sections`),
+          ...reindexed.map((r) => `${r.id}: ${String(r.chunks)} sections`),
           ...notArchived.map((id) => `${id}: not archived, download it again to change its sections`),
           ...failed.map((f) => `${f.id}: failed: ${f.error}`),
         ].join("\n") || "No downloaded docs to reindex.";

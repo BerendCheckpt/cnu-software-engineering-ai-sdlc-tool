@@ -20,7 +20,7 @@ export class CleanupReportWriter implements ICleanupReportWriter {
     const counts = FINDING_CATEGORIES
       .map((c) => [c, run.baseline.findings.filter((f) => f.category === c).length] as const)
       .filter(([, n]) => n > 0)
-      .map(([c, n]) => `${c} ${n}`);
+      .map(([c, n]) => `${c} ${String(n)}`);
     return [
       `# Clean-up plan for ${run.repository}`,
       "",
@@ -36,7 +36,7 @@ export class CleanupReportWriter implements ICleanupReportWriter {
       "",
       "| # | Category | Findings | Files |",
       "|---|---|---|---|",
-      ...batches.map((b) => `| ${b.number} | ${b.category} | ${b.category === "format" ? "formatters, no model" : b.findings.length} | ${this.files(b)} |`),
+      ...batches.map((b) => `| ${String(b.number)} | ${b.category} | ${b.category === "format" ? "formatters, no model" : String(b.findings.length)} | ${this.files(b)} |`),
       "",
       "## Automode",
       "",
@@ -47,7 +47,7 @@ export class CleanupReportWriter implements ICleanupReportWriter {
     ].join("\n");
   }
 
-  report(run: CleanupRun, batches: CleanupBatch[], docs: Map<string, DocReference> = new Map(), sonarProject?: string): string {
+  report(run: CleanupRun, batches: CleanupBatch[], docs = new Map<string, DocReference>(), sonarProject?: string): string {
     const fixed = ValidPr.fixed(run.baseline, run.reference);
     const escalated = batches.filter((b) => b.status === "escalated");
     const rows = batches.map((b) => {
@@ -57,13 +57,13 @@ export class CleanupReportWriter implements ICleanupReportWriter {
           ? `${b.commitSha ? `\`${shortSha(b.commitSha)}\`, ` : ""}${escapeTableCell(b.note ?? "escalated")}`
           : `skipped: ${escapeTableCell(b.note ?? "")}`;
       // Checks it took: every failed one, plus the one that passed.
-      const tries = b.category === "format" ? "-" : b.attempts + (b.status === "done" ? 1 : 0);
-      return `| ${b.number} | ${b.category} | ${b.category === "format" ? "-" : b.findings.length} | ${tries} | ${gates} | ${outcome} |`;
+      const tries = b.category === "format" ? "-" : String(b.attempts + (b.status === "done" ? 1 : 0));
+      return `| ${String(b.number)} | ${b.category} | ${b.category === "format" ? "-" : String(b.findings.length)} | ${tries} | ${gates} | ${outcome} |`;
     });
     return [
       `## Clean-up of ${run.repository}`,
       "",
-      `${fixed.length} of ${run.baseline.findings.length} findings fixed, with no test that passed before failing now ` +
+      `${String(fixed.length)} of ${String(run.baseline.findings.length)} findings fixed, with no test that passed before failing now ` +
         "and no new findings.",
       `Branch \`${run.branch}\` into \`${run.baseBranch}\`.`,
       ...(run.baseline.limitations ?? []).map((l) => `Not covered: ${l}`),
@@ -91,7 +91,7 @@ export class CleanupReportWriter implements ICleanupReportWriter {
         "These batches still had findings open after their last try, and the engineer chose this PR with an issue " +
           "for each finding left. A batch's partial fix is in this PR only when it made nothing worse:",
         "",
-        ...escalated.map((b) => `- Batch ${b.number} (${b.category}): ${b.note?.replace(/^escalated: /, "") ?? ""}`),
+        ...escalated.map((b) => `- Batch ${String(b.number)} (${b.category}): ${b.note?.replace(/^escalated: /, "") ?? ""}`),
         "",
       ] : []),
       ...this.leftForLater(run, sonarProject),
@@ -113,7 +113,7 @@ export class CleanupReportWriter implements ICleanupReportWriter {
       `This clean-up ran at severity level \`${run.level}\`. These SonarQube findings were below it and were not ` +
         `touched; they stay in the SonarQube project ${sonarProject ? `\`${sonarProject}\`` : "of this run"}:`,
       "",
-      ...counts.map(([s, n]) => `- ${s}: ${n}`),
+      ...counts.map(([s, n]) => `- ${s}: ${String(n)}`),
       "",
       "Please create GitHub issues in this repository for them, so they can be picked up later.",
       "",
@@ -166,7 +166,7 @@ export class CleanupReportWriter implements ICleanupReportWriter {
       ...(flagged.length ? [
         "Review these changes closely:",
         "",
-        ...flagged.map((b) => `- Batch ${b.number} (${b.category}, \`${b.commitSha === undefined ? "-" : shortSha(b.commitSha)}\`): ` +
+        ...flagged.map((b) => `- Batch ${String(b.number)} (${b.category}, \`${b.commitSha === undefined ? "-" : shortSha(b.commitSha)}\`): ` +
           b.gates.map((g) => `${g.gate}: ${g.files.map((f) => `\`${f}\``).join(", ")}`).join("; ")),
         "",
       ] : []),
@@ -189,13 +189,13 @@ export class CleanupReportWriter implements ICleanupReportWriter {
 
   private gate(g: GateSnapshot): string {
     if (g.skipped) return "skipped";
-    const tests = g.tests ? `, ${g.tests.total - g.tests.failed}/${g.tests.total} tests` : "";
-    const coverage = g.coverage !== undefined ? `, coverage ${g.coverage}%` : "";
+    const tests = g.tests ? `, ${String(g.tests.total - g.tests.failed)}/${String(g.tests.total)} tests` : "";
+    const coverage = g.coverage !== undefined ? `, coverage ${String(g.coverage)}%` : "";
     return `${g.passed ? "passed" : "failed"}${tests}${coverage}`;
   }
 
   private files(b: CleanupBatch): string {
     const files = [...new Set(b.findings.map((f) => f.file))];
-    return escapeTableCell(files.length > 3 ? `${files.slice(0, 3).join(", ")} +${files.length - 3}` : files.join(", "));
+    return escapeTableCell(files.length > 3 ? `${files.slice(0, 3).join(", ")} +${String(files.length - 3)}` : files.join(", "));
   }
 }

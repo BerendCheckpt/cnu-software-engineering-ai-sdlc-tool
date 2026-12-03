@@ -10,8 +10,11 @@ import type { Snapshot } from "../../interfaces/cleanup/Snapshot.js";
  * otherwise each entry says what got worse. This is what "a valid PR" means in code.
  */
 export class ValidPr {
+  private constructor(private readonly reference: Snapshot, private readonly current: Snapshot) {}
+
   static problems(reference: Snapshot, current: Snapshot, options: ComparisonOptions): string[] {
-    return [...this.gateProblems(reference, current, options), ...this.newFindings(reference, current)];
+    const comparison = new ValidPr(reference, current);
+    return [...comparison.gateProblems(options), ...comparison.newFindings()];
   }
 
   /** Findings that were open in the reference and are gone now. */
@@ -19,10 +22,10 @@ export class ValidPr {
     return minus(reference.findings, current.findings);
   }
 
-  private static gateProblems(reference: Snapshot, current: Snapshot, options: ComparisonOptions): string[] {
+  private gateProblems(options: ComparisonOptions): string[] {
     const problems: string[] = [];
-    for (const before of reference.gates.filter((g) => !g.skipped)) {
-      const now = current.gates.find((g) => g.kind === before.kind);
+    for (const before of this.reference.gates.filter((g) => !g.skipped)) {
+      const now = this.current.gates.find((g) => g.kind === before.kind);
       if (!now || now.skipped) {
         problems.push(`${before.kind} ran before but did not run now`);
         continue;
@@ -30,28 +33,28 @@ export class ValidPr {
       if (before.passed && !now.passed) problems.push(`${before.kind} passed before and fails now`);
       problems.push(...this.testProblems(before, now, options));
       if (before.coverage !== undefined && now.coverage !== undefined && now.coverage < before.coverage) {
-        problems.push(`${before.kind} coverage went down from ${before.coverage}% to ${now.coverage}%`);
+        problems.push(`${before.kind} coverage went down from ${String(before.coverage)}% to ${String(now.coverage)}%`);
       }
     }
     return problems;
   }
 
-  private static testProblems(before: GateSnapshot, now: GateSnapshot, options: ComparisonOptions): string[] {
+  private testProblems(before: GateSnapshot, now: GateSnapshot, options: ComparisonOptions): string[] {
     if (!before.tests || !now.tests) return [];
     const problems: string[] = [];
     const knownFailures = new Set(before.tests.failing);
     const newFailures = now.tests.failing.filter((t) => !knownFailures.has(t));
     if (newFailures.length) problems.push(`${before.kind}: newly failing ${newFailures.slice(0, 5).join(", ")}`);
     if (now.tests.total < before.tests.total && !options.fewerTestsApproved) {
-      problems.push(`${before.kind}: ${before.tests.total - now.tests.total} fewer tests than before`);
+      problems.push(`${before.kind}: ${String(before.tests.total - now.tests.total)} fewer tests than before`);
     }
     return problems;
   }
 
-  private static newFindings(reference: Snapshot, current: Snapshot): string[] {
-    const added = minus(current.findings, reference.findings);
+  private newFindings(): string[] {
+    const added = minus(this.current.findings, this.reference.findings);
     return added.slice(0, 5).map((f) => `new ${f.source} finding ${f.rule} in ${findingLocation(f)}`)
-      .concat(added.length > 5 ? [`and ${added.length - 5} more new findings`] : []);
+      .concat(added.length > 5 ? [`and ${String(added.length - 5)} more new findings`] : []);
   }
 }
 
