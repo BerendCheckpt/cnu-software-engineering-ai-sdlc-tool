@@ -6,12 +6,12 @@ import type { ISolutionStore } from "../../../ports/interfaces/solution/ISolutio
 export class AcceptSuggestion {
   constructor(private readonly store: ISolutionStore) {}
 
-  execute(solutionId: string, prompt: string, plan = "current"): Solution {
-    const solution = this.store.get(solutionId);
+  async execute(solutionId: string, prompt: string, plan = "current"): Promise<Solution> {
+    const solution = await this.store.get(solutionId);
     if (!solution?.isSuggestable) throw new DomainError(`No accepted solution ${solutionId}.`);
-    this.store.addToPlan(plan, solutionId);
+    await this.store.addToPlan(plan, solutionId);
     // The prompt that led here becomes another way to find the same solution.
-    this.store.indexPrompt(solutionId, prompt);
+    await this.store.indexPrompt(solutionId, prompt);
     return solution;
   }
 }

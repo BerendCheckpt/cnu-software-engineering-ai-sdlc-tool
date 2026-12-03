@@ -35,12 +35,12 @@ export class AnalyzeRepository {
 
   /** `level` picks the SonarQube severities to fix; findings below it are not planned. */
   async execute(repository: string, id = newRunId(), now = new Date(), level: CleanupLevel = "verbose"): Promise<AnalysisResult> {
-    if (!this.mirror.exists(repository)) {
+    if (!(await this.mirror.exists(repository))) {
       throw new DomainError(`No mirror or linked folder ${repository}. Link a folder you pulled with: repo link <folder>, ` +
         "or request a clone with: repo add <https-url>");
     }
     const branch = `cleanup/${timeStamp(now)}`;
-    const earlier = this.store.runOnBranch(repository, branch);
+    const earlier = await this.store.runOnBranch(repository, branch);
     if (earlier) {
       throw new DomainError(`Clean-up ${earlier.id} already ran on ${repository} as branch ${branch}: ` +
         "a clean-up or migration already took place on this data.");
@@ -59,8 +59,8 @@ export class AnalyzeRepository {
     const run = CleanupRun.start({ id, repository, workspace, branch, baseBranch, baseline, level });
     run.moveTo("accepted");
     const batches = this.planner.plan(id, baseline.findings.filter((f) => isRequired(f, level)));
-    this.store.saveRun(run);
-    for (const batch of batches) this.store.saveBatch(batch);
+    await this.store.saveRun(run);
+    for (const batch of batches) await this.store.saveBatch(batch);
     const planPath = this.folders.plan(id);
     writeFileSync(planPath, this.writer.plan(run, batches), "utf8");
     this.progress.emit("plan", "done", `${String(batches.length)} batches, ${String(baseline.findings.length)} findings`);

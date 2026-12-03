@@ -12,10 +12,10 @@ export class ReviseSolution {
     this.work = new PathGuard(workRoot);
   }
 
-  execute(solutionId: string, diff: string, summary?: string): Solution {
-    const solution = requireSolution(this.store, solutionId);
+  async execute(solutionId: string, diff: string, summary?: string): Promise<Solution> {
+    const solution = await requireSolution(this.store, solutionId);
     solution.revise(diff, summary);
-    this.store.save(solution);
+    await this.store.save(solution);
     rmSync(this.work.resolve(solution.id), { recursive: true, force: true });
     return solution;
   }

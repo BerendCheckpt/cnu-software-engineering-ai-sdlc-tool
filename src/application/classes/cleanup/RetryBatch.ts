@@ -15,16 +15,16 @@ export class RetryBatch {
     private readonly progress: IProgress,
   ) {}
 
-  execute(runId: string): NextStep {
-    const run = requireRun(this.store, runId);
+  async execute(runId: string): Promise<NextStep> {
+    const run = await requireRun(this.store, runId);
     run.requireState("in-progress");
-    const batch = this.store.batches(runId).find((b) => b.isWaiting);
+    const batch = (await this.store.batches(runId)).find((b) => b.isWaiting);
     if (!batch) throw new DomainError("No batch waits for the engineer.");
     const subject = batchSubject(batch);
-    const left = this.fixLoop.current(subject)?.last?.blocking ?? [];
-    this.fixLoop.reopen(subject);
+    const left = (await this.fixLoop.current(subject))?.last?.blocking ?? [];
+    await this.fixLoop.reopen(subject);
     batch.retry();
-    this.store.saveBatch(batch);
+    await this.store.saveBatch(batch);
     this.progress.emit(`batch ${String(batch.number)}`, "info", "the engineer chose to retry");
     return { kind: "work", run, batch, findings: withCode(run.workspace, left.length ? left : batch.findings) };
   }

@@ -6,7 +6,8 @@ import { requireRun } from "../../helpers/cleanup/requireRun.js";
 export class CleanupStatus {
   constructor(private readonly store: ICleanupStore) {}
 
-  execute(runId: string): { run: CleanupRun; batches: CleanupBatch[] } {
-    return { run: requireRun(this.store, runId), batches: this.store.batches(runId) };
+  async execute(runId: string): Promise<{ run: CleanupRun; batches: CleanupBatch[] }> {
+    const run = await requireRun(this.store, runId);
+    return { run, batches: await this.store.batches(runId) };
   }
 }

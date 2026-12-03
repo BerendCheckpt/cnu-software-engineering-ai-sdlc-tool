@@ -34,9 +34,9 @@ export class EscalateBatch {
   ) {}
 
   async execute(runId: string): Promise<EscalationOutcome> {
-    const run = requireRun(this.store, runId);
+    const run = await requireRun(this.store, runId);
     run.requireState("in-progress");
-    const batch = this.store.batches(runId).find((b) => b.isWaiting);
+    const batch = (await this.store.batches(runId)).find((b) => b.isWaiting);
     if (!batch?.baseSha) throw new DomainError("No batch waits for the engineer.");
     const step = `escalate batch ${String(batch.number)}`;
     this.progress.emit(step, "started", batch.category);
@@ -79,8 +79,8 @@ export class EscalateBatch {
       limitations,
     }));
     batch.escalate(issues.length ? issues.join(", ") : "no finding was left", commitSha, gates);
-    this.store.saveBatch(batch);
-    this.store.saveRun(run);
+    await this.store.saveBatch(batch);
+    await this.store.saveRun(run);
     this.progress.emit(step, "done", `${commitSha ? "partial fix committed" : "change reset"}, ${String(issues.length)} issues`);
     return { batch, committed: Boolean(commitSha), problems: commitSha ? [] : problems, issues };
   }

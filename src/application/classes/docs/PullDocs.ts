@@ -20,7 +20,7 @@ export class PullDocs {
   ) {}
 
   async execute(approvalId: string): Promise<{ file: string; chunks: number }> {
-    const approval = requireApproval(this.approvals, approvalId);
+    const approval = await requireApproval(this.approvals, approvalId);
     const source = this.catalog.find(approval.target);
     if (!source) throw new DomainError(`${approval.target} is not in config/sources.yaml.`);
     const url = new UrlPolicy(this.catalog.docHosts()).check(source.url);
@@ -30,10 +30,10 @@ export class PullDocs {
     const markdown = await this.fetcher.fetchMarkdown(url);
     const file = this.archive.write(source, markdown);
     const chunks = this.chunker.chunk(source, markdown);
-    this.docs.replaceChunks(source, chunks);
+    await this.docs.replaceChunks(source, chunks);
 
     approval.consume("download");
-    this.approvals.save(approval);
+    await this.approvals.save(approval);
     return { file, chunks: chunks.length };
   }
 }

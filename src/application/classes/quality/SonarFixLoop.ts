@@ -34,24 +34,24 @@ export class SonarFixLoop {
     return { blocking: this.policy.blocking(findings), reported: this.policy.reported(findings) };
   }
 
-  current(subject: string): FixLoop | undefined {
+  current(subject: string): Promise<FixLoop | undefined> {
     return this.store.get(subject);
   }
 
   /** Records one check. `context` is only built when the task is escalated. */
   async check(subject: string, check: FixCheck, context: () => Promise<EscalationContext>): Promise<LoopOutcome> {
-    const loop = this.store.get(subject) ?? FixLoop.start(subject);
+    const loop = (await this.store.get(subject)) ?? FixLoop.start(subject);
     const verdict = loop.record({ at: new Date().toISOString(), ...check }, this.policy);
     if (verdict.kind !== "escalate") {
-      this.store.save(loop);
+      await this.store.save(loop);
       return verdict;
     }
     // Saved before anything leaves the machine, so a crash cannot give the model another try.
     loop.escalated("escalating");
-    this.store.save(loop);
+    await this.store.save(loop);
     const where = await this.escalate(loop, context);
     loop.escalated(where);
-    this.store.save(loop);
+    await this.store.save(loop);
     return { kind: "escalated", failures: verdict.failures, where };
   }
 
@@ -59,11 +59,11 @@ export class SonarFixLoop {
    * Records one check of a clean-up batch. A batch gets `maxTries` checks; when the last one fails, it waits for the
    * engineer instead of opening an issue by itself. The engineer retries it (`reopen`) or escalates it (`openIssues`).
    */
-  checkBatch(subject: string, check: FixCheck, maxTries: number): BatchLoopOutcome {
-    const loop = this.store.get(subject) ?? FixLoop.start(subject);
+  async checkBatch(subject: string, check: FixCheck, maxTries: number): Promise<BatchLoopOutcome> {
+    const loop = (await this.store.get(subject)) ?? FixLoop.start(subject);
     const verdict = loop.record({ at: new Date().toISOString(), ...check }, this.policy, maxTries - 1);
     if (verdict.kind === "escalate") loop.escalated("waiting for the engineer");
-    this.store.save(loop);
+    await this.store.save(loop);
     if (verdict.kind === "clean") return verdict;
     return verdict.kind === "escalate"
       ? { kind: "engineer", tries: verdict.failures, maxTries }
@@ -75,7 +75,7 @@ export class SonarFixLoop {
    * each failed issue is logged on its own, so one failure never stops the others.
    */
   async openIssues(subject: string, findings: Finding[], context: () => Promise<EscalationContext>): Promise<string[]> {
-    const loop = this.store.get(subject) ?? FixLoop.start(subject);
+    const loop = (await this.store.get(subject)) ?? FixLoop.start(subject);
     let details: EscalationContext;
     try {
       details = await context();
@@ -102,11 +102,11 @@ export class SonarFixLoop {
   }
 
   /** A human hands an escalated task back. */
-  reopen(subject: string): FixLoop {
-    const loop = this.store.get(subject);
+  async reopen(subject: string): Promise<FixLoop> {
+    const loop = await this.store.get(subject);
     if (!loop) throw new Error(`Nothing was checked for ${subject}.`);
     loop.reopen();
-    this.store.save(loop);
+    await this.store.save(loop);
     return loop;
   }
 

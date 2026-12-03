@@ -11,11 +11,11 @@ export class RejectSuggestion {
     private readonly lookup: LookupSolutions,
   ) {}
 
-  execute(solutionId: string, prompt: string, reason: string): SessionBrief {
+  async execute(solutionId: string, prompt: string, reason: string): Promise<SessionBrief> {
     if (!reason.trim()) throw new DomainError("Say why the suggestion does not fit; the model starts from that.");
-    requireSolution(this.store, solutionId);
-    this.store.saveFeedback({ solutionId, reason, createdAt: new Date().toISOString() });
-    const candidates = this.lookup.execute(prompt).matches;
+    await requireSolution(this.store, solutionId);
+    await this.store.saveFeedback({ solutionId, reason, createdAt: new Date().toISOString() });
+    const candidates = (await this.lookup.execute(prompt)).matches;
     return new SessionBrief(prompt, candidates, reason);
   }
 }

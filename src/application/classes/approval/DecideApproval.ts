@@ -10,18 +10,18 @@ export class DecideApproval {
   constructor(private readonly store: IApprovalStore) {}
 
   /** Approving something already approved but not carried out is a no-op, so the action can be retried. */
-  approve(id: string, decidedBy: string): Approval {
-    const approval = requireApproval(this.store, id);
+  async approve(id: string, decidedBy: string): Promise<Approval> {
+    const approval = await requireApproval(this.store, id);
     if (approval.status === "approved") return approval;
     approval.approve(decidedBy);
-    this.store.save(approval);
+    await this.store.save(approval);
     return approval;
   }
 
-  deny(id: string, decidedBy: string): Approval {
-    const approval = requireApproval(this.store, id);
+  async deny(id: string, decidedBy: string): Promise<Approval> {
+    const approval = await requireApproval(this.store, id);
     approval.deny(decidedBy);
-    this.store.save(approval);
+    await this.store.save(approval);
     return approval;
   }
 }

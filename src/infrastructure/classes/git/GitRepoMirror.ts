@@ -31,13 +31,13 @@ export class GitRepoMirror implements IRepoMirror {
     this.root = new PathGuard(root);
   }
 
-  exists(name: string): boolean {
-    return existsSync(this.repoPath(name));
+  async exists(name: string): Promise<boolean> {
+    return existsSync(await this.repoPath(name));
   }
 
   async clone(name: string, url: URL): Promise<void> {
-    if (this.linked?.get(name)) throw new DomainError(`${name} is a linked folder; it needs no clone.`);
-    const destination = this.repoPath(name);
+    if (await this.linked?.get(name)) throw new DomainError(`${name} is a linked folder; it needs no clone.`);
+    const destination = await this.repoPath(name);
     if (existsSync(destination)) throw new DomainError(`Mirror ${name} already exists.`);
     mkdirSync(this.root.resolve("."), { recursive: true });
     // `--` ends the options, so a URL can never be read as one.
@@ -66,7 +66,7 @@ export class GitRepoMirror implements IRepoMirror {
   async uses(name: string, markers: string[]): Promise<boolean> {
     const globs = markers.filter((m) => m.includes("*")).map((g) => `:(glob,icase)**/${g}`);
     if (globs.length) {
-      const files = await this.runner.run("git", ["ls-files", "--", ...globs], this.repoPath(name));
+      const files = await this.runner.run("git", ["ls-files", "--", ...globs], await this.repoPath(name));
       if (files.stdout.trim()) return true;
     }
     const words = markers.filter((m) => !m.includes("*"));
@@ -74,7 +74,7 @@ export class GitRepoMirror implements IRepoMirror {
   }
 
   async read(name: string, relativePath: string, startLine: number, endLine: number): Promise<string> {
-    const file = new PathGuard(this.repoPath(name)).resolve(relativePath);
+    const file = new PathGuard(await this.repoPath(name)).resolve(relativePath);
     const lines = (await readFile(file, "utf8")).split(/\r?\n/);
     const first = Math.max(1, Math.floor(startLine));
     const last = Math.min(lines.length, Math.floor(endLine), first + MAX_SNIPPET_LINES - 1);
@@ -83,7 +83,7 @@ export class GitRepoMirror implements IRepoMirror {
 
   async checkout(name: string, destination: string): Promise<void> {
     // Run from the source: the mirrors root may not exist when only linked folders are used.
-    const source = this.repoPath(name);
+    const source = await this.repoPath(name);
     const result = await this.runner.run("git", ["clone", "--local", "--", source, destination], source);
     if (result.exitCode !== 0) throw new Error(`git clone --local failed: ${result.stderr.trim()}`);
   }
@@ -96,7 +96,7 @@ export class GitRepoMirror implements IRepoMirror {
   }
 
   async remoteUrl(name: string): Promise<string | undefined> {
-    const result = await this.runner.run("git", ["remote", "get-url", "origin"], this.repoPath(name));
+    const result = await this.runner.run("git", ["remote", "get-url", "origin"], await this.repoPath(name));
     return result.exitCode === 0 && result.stdout.trim() ? result.stdout.trim() : undefined;
   }
 
@@ -106,22 +106,22 @@ export class GitRepoMirror implements IRepoMirror {
     return result.exitCode === 0 && result.stdout.trim() ? path.resolve(result.stdout.trim()) : undefined;
   }
 
-  nameAt(folder: string): RepositoryEntry | undefined {
-    return this.list().find((entry) => samePath(entry.path, folder));
+  async nameAt(folder: string): Promise<RepositoryEntry | undefined> {
+    return (await this.list()).find((entry) => samePath(entry.path, folder));
   }
 
-  list(): RepositoryEntry[] {
+  async list(): Promise<RepositoryEntry[]> {
     const root = this.root.resolve(".");
     const mirrors = existsSync(root)
       ? readdirSync(root, { withFileTypes: true }).filter((d) => d.isDirectory() && existsSync(path.join(root, d.name, ".git")))
         .map((d): RepositoryEntry => ({ name: d.name, kind: "mirror", path: path.join(root, d.name) }))
       : [];
-    const linked = (this.linked?.all() ?? []).map((l): RepositoryEntry => ({ name: l.name, kind: "linked", path: l.path }));
+    const linked = ((await this.linked?.all()) ?? []).map((l): RepositoryEntry => ({ name: l.name, kind: "linked", path: l.path }));
     return [...linked, ...mirrors];
   }
 
   async workingState(name: string): Promise<{ branch: string; uncommitted: number }> {
-    const folder = this.repoPath(name);
+    const folder = await this.repoPath(name);
     const [branch, status] = await Promise.all([
       this.runner.run("git", ["rev-parse", "--abbrev-ref", "HEAD"], folder),
       this.runner.run("git", ["status", "--porcelain"], folder),
@@ -131,15 +131,15 @@ export class GitRepoMirror implements IRepoMirror {
   }
 
   /** A linked folder first, then the clone under the mirrors root. */
-  private repoPath(name: string): string {
+  private async repoPath(name: string): Promise<string> {
     requireRepositoryName(name);
-    return this.linked?.get(name)?.path ?? this.root.resolve(name);
+    return (await this.linked?.get(name))?.path ?? this.root.resolve(name);
   }
 
   /** Case-insensitive fixed-string `git grep` over tracked text files, outside lockfiles and editor or git config. */
   private async grep(name: string, options: string[], terms: string[]) {
     const args = ["grep", "-I", "-i", "-F", ...options, ...terms.flatMap((t) => ["-e", t]), "--", ".", ...NOT_CODE];
-    const result = await this.runner.run("git", args, this.repoPath(name));
+    const result = await this.runner.run("git", args, await this.repoPath(name));
     // git grep exits with 1 when nothing matched.
     if (result.exitCode > 1) throw new Error(`git grep failed: ${result.stderr.trim()}`);
     return result;

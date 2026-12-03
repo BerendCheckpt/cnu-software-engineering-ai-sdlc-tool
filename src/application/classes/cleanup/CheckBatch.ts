@@ -36,9 +36,9 @@ export class CheckBatch {
   ) {}
 
   async execute(runId: string): Promise<CheckOutcome> {
-    const run = requireRun(this.store, runId);
+    const run = await requireRun(this.store, runId);
     run.requireState("in-progress");
-    const batches = this.store.batches(runId);
+    const batches = await this.store.batches(runId);
     const waiting = batches.find((b) => b.isWaiting);
     if (waiting) throw new DomainError(waitingMessage(run.id, waiting));
     const batch = batches.find((b) => b.isOpen);
@@ -53,7 +53,7 @@ export class CheckBatch {
         return { kind: "nothing-changed", batch };
       }
       batch.complete(undefined, []);
-      this.store.saveBatch(batch);
+      await this.store.saveBatch(batch);
       this.progress.emit(step, "done", "nothing to format");
       return { kind: "committed", batch, fixed: 0 };
     }
@@ -67,24 +67,24 @@ export class CheckBatch {
     // Every finding of the batch must be gone, whatever its severity; new ones are already a problem above.
     const open = stillOpen(batch.findings, current);
     const subject = batchSubject(batch);
-    const loop = this.fixLoop.checkBatch(subject,
+    const loop = await this.fixLoop.checkBatch(subject,
       { blocking: open, reported: [], problems, changed: this.classifier.files(diff) }, this.maxTries);
     if (loop.kind !== "clean") {
       const summary = [...problems, ...open.map((f) => `${f.rule} still open`)].slice(0, 3).join("; ");
       // Every failed check counts on the batch, the last one too: it is the batch's count over all rounds.
       batch.recordFailedCheck();
-      const failed = this.fixLoop.current(subject)?.failedAttempts ?? [];
+      const failed = (await this.fixLoop.current(subject))?.failedAttempts ?? [];
       const history = triedBefore(failed.slice(0, -1));
       if (loop.kind === "engineer") {
         batch.waitForEngineer();
-        this.store.saveBatch(batch);
+        await this.store.saveBatch(batch);
         this.progress.emit(step, "failed", `try ${String(loop.tries)} of ${String(loop.maxTries)}, waiting for the engineer: ${summary}`);
         return {
           kind: "waiting", batch, problems, open: withCode(run.workspace, open), tries: loop.tries, history,
           diagnosis: diagnose(failed),
         };
       }
-      this.store.saveBatch(batch);
+      await this.store.saveBatch(batch);
       this.progress.emit(step, "failed", `try ${String(loop.tries)} of ${String(loop.maxTries)}: ${summary}`);
       return {
         kind: "regression", batch, problems, open: withCode(run.workspace, open), tries: loop.tries, maxTries: loop.maxTries,
@@ -95,8 +95,8 @@ export class CheckBatch {
     const fixed = ValidPr.fixed(run.reference, current).length;
     batch.complete(await this.git.commit(run.workspace, commitMessage(batch, fixed)), gates);
     run.acceptMeasurement(current);
-    this.store.saveBatch(batch);
-    this.store.saveRun(run);
+    await this.store.saveBatch(batch);
+    await this.store.saveRun(run);
     this.progress.emit(step, "done", `committed, ${String(fixed)} fixed` +
       (gates.length ? `; flagged for review: ${gates.map((g) => g.gate).join(", ")}` : ""));
     return { kind: "committed", batch, fixed };

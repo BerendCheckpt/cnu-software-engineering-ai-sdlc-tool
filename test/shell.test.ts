@@ -8,7 +8,7 @@ import { InteractiveShell } from "../src/adapters/classes/cli/InteractiveShell.j
 import { tokenize } from "../src/adapters/helpers/cli/tokenize.js";
 import type { App } from "../src/adapters/types/composition/App.js";
 import { appPaths, createApp } from "../src/adapters/composition.js";
-import { defined, tempDir } from "./helpers.js";
+import { defined, tempDir, testDatabase } from "./helpers.js";
 
 describe("tokenize", () => {
   it("splits on spaces, keeps quoted text together and leaves Windows paths alone", () => {
@@ -32,10 +32,11 @@ describe("the interactive session", () => {
         sandbox: { ensureAvailable: () => Promise.resolve() }, restorer: { restore: () => Promise.resolve() }, formatters: [],
         gates: { forRun: () => ({ evaluators: [], findingSources: [], release: () => Promise.resolve(undefined) }) },
       },
+      database: testDatabase(),
     });
   });
 
-  afterEach(() => { app.close(); });
+  afterEach(async () => { await app.close(); });
 
   async function session(lines: string[]): Promise<{ output: string; shell: InteractiveShell }> {
     const input = new PassThrough();
@@ -49,7 +50,7 @@ describe("the interactive session", () => {
   }
 
   it("remembers the repo and the solution, fills them in, and asks y/N for a human decision", async () => {
-    const pending = app.requestApproval.execute("download", "dotnet-10-compat", "for the migration");
+    const pending = await app.requestApproval.execute("download", "dotnet-10-compat", "for the migration");
     const { output, shell } = await session([
       "use repo shop",
       'propose --prompt "add an endpoint" --summary Endpoint',
@@ -70,7 +71,7 @@ describe("the interactive session", () => {
     expect(output).toContain(`repo: shop\nsolution: ${String(solution)}`);
     expect(output).toContain(`deny download dotnet-10-compat: for the migration? [y/N] `);
     expect(output).toContain("Nothing was changed.");
-    expect(app.approvals.get(pending.id)?.status).toBe("denied");
+    expect((await app.approvals.get(pending.id))?.status).toBe("denied");
     expect(output).toContain("Nothing waits for approval.");
     expect(output).toContain("--diff-file is required.");
     expect(output).toContain('Missing closing ".');
@@ -82,8 +83,8 @@ describe("the interactive session", () => {
   });
 
   it("names the approvals when more than one is open", async () => {
-    const first = app.requestApproval.execute("download", "a", "one");
-    app.requestApproval.execute("download", "b", "two");
+    const first = await app.requestApproval.execute("download", "a", "one");
+    await app.requestApproval.execute("download", "b", "two");
     const { output } = await session(["approve"]);
     expect(output).toContain("Several approvals are open; name one:");
     expect(output).toContain(first.id);
@@ -102,12 +103,12 @@ describe("dispatch", () => {
   it("refuses a human decision without a person at the terminal", async () => {
     const home = tempDir();
     cpSync(path.resolve("config"), path.join(home, "config"), { recursive: true });
-    const app = createApp(appPaths(home));
+    const app = createApp(appPaths(home), { database: testDatabase() });
     try {
       const { command, args } = parse(["reopen", "some-id"]);
       await expect(dispatch(app, defined(command, "command"), args, undefined)).rejects.toThrow(/needs a person at an interactive terminal/);
     } finally {
-      app.close();
+      await app.close();
     }
   });
 });

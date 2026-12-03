@@ -5,9 +5,9 @@ import type { ISolutionStore } from "../../../ports/interfaces/solution/ISolutio
 export class ProposeSolution {
   constructor(private readonly store: ISolutionStore) {}
 
-  execute(prompt: string, summary: string, diff: string): Solution {
+  async execute(prompt: string, summary: string, diff: string): Promise<Solution> {
     const solution = Solution.propose(prompt, summary, diff);
-    this.store.save(solution);
+    await this.store.save(solution);
     return solution;
   }
 }

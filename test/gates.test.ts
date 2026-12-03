@@ -13,11 +13,10 @@ import { summarizeNodeTest } from "../src/infrastructure/helpers/evaluation/summ
 import { VitestEvaluator } from "../src/infrastructure/classes/evaluation/VitestEvaluator.js";
 import { ContainerProcessRunner } from "../src/infrastructure/classes/process/ContainerProcessRunner.js";
 import { RunnerCatalog } from "../src/infrastructure/classes/process/RunnerCatalog.js";
-import { openDatabase } from "../src/infrastructure/helpers/sqlite/openDatabase.js";
-import { SqliteSolutionStore } from "../src/infrastructure/classes/sqlite/SqliteSolutionStore.js";
+import { PostgresSolutionStore } from "../src/infrastructure/classes/postgres/PostgresSolutionStore.js";
 import type { IProcessRunner } from "../src/ports/interfaces/process/IProcessRunner.js";
 import type { ProcessResult } from "../src/ports/interfaces/process/ProcessResult.js";
-import { fixLoopFor, mirrorWithRemote, tempDir } from "./helpers.js";
+import { fixLoopFor, mirrorWithRemote, tempDir, testDatabase } from "./helpers.js";
 
 class RecordingRunner implements IProcessRunner {
   calls: { command: string; args: string[] }[] = [];
@@ -117,8 +116,9 @@ describe("SonarQube for .NET", () => {
 
 describe("RunEvaluations in a sandbox", () => {
   it("checks the sandbox and restores packages before any gate, with gates made for the solution", async () => {
-    const store = new SqliteSolutionStore(openDatabase(":memory:"));
-    const solution = new ProposeSolution(store).execute("migrate", "Migrate", "");
+    const db = testDatabase();
+    const store = new PostgresSolutionStore(db);
+    const solution = await new ProposeSolution(store).execute("migrate", "Migrate", "");
     const order: string[] = [];
     const gate = { kind: "xunit" as const, evaluate: () => { order.push("gate"); return Promise.resolve(new EvaluationResult("xunit", true, "1/1 passed")); } };
     const environment = {
@@ -127,7 +127,8 @@ describe("RunEvaluations in a sandbox", () => {
     };
     let madeFor = "";
     await new RunEvaluations(tempDir(), store, (id) => { madeFor = id; return { evaluators: [gate], findingSources: [] }; }, environment,
-      fixLoopFor(), mirrorWithRemote()).execute(solution.id, "shop");
+      fixLoopFor({ db }), mirrorWithRemote()).execute(solution.id, "shop");
+    await db.close();
     expect(order).toEqual(["sandbox", "restore", "gate"]);
     expect(madeFor).toBe(solution.id);
   });

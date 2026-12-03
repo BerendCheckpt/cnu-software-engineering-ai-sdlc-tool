@@ -53,6 +53,21 @@ docker build -t aisdlc/gitleaks:1 config/runners/gitleaks
 docker build -t aisdlc/dotnet-sonar:1 config/runners/dotnet-sonar
 ```
 
+The knowledge store is PostgreSQL 19 in a container ([ADR 0016](docs/adr/0016-postgresql-knowledge-store.md)).
+Start it once; it keeps running across restarts. The first time it writes `AISDLC_DATABASE_URL` to `.env`:
+
+```bash
+aisdlc db up
+```
+
+Knowledge from before PostgreSQL (`knowledge/knowledge.db`) is copied in once; the file itself is not changed:
+
+```bash
+aisdlc db migrate-from-sqlite
+```
+
+`npm test` starts its own throw-away PostgreSQL container, so Docker must be running.
+
 Install the `aisdlc` command, so it works from any folder (on Windows this adds `aisdlc.cmd` to npm's global folder):
 
 ```bash

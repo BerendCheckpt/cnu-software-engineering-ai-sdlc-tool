@@ -6,11 +6,11 @@ import { requireSolution } from "../../helpers/solution/requireSolution.js";
 export class AcceptSolution {
   constructor(private readonly store: ISolutionStore) {}
 
-  execute(solutionId: string): Solution {
-    const solution = requireSolution(this.store, solutionId);
+  async execute(solutionId: string): Promise<Solution> {
+    const solution = await requireSolution(this.store, solutionId);
     solution.moveTo("accepted");
-    this.store.save(solution);
-    this.store.indexPrompt(solution.id, solution.prompt);
+    await this.store.save(solution);
+    await this.store.indexPrompt(solution.id, solution.prompt);
     return solution;
   }
 }

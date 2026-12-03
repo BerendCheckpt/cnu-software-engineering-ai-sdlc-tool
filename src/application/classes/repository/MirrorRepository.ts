@@ -14,14 +14,14 @@ export class MirrorRepository {
   ) {}
 
   async execute(approvalId: string): Promise<string> {
-    const approval = requireApproval(this.approvals, approvalId);
+    const approval = await requireApproval(this.approvals, approvalId);
     approval.ensureApprovedFor("clone");
     const url = new UrlPolicy(this.catalog.repositoryHosts()).check(approval.target);
     const name = mirrorName(url);
 
     await this.mirror.clone(name, url);
     approval.consume("clone");
-    this.approvals.save(approval);
+    await this.approvals.save(approval);
     return name;
   }
 }

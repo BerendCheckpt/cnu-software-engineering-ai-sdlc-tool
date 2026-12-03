@@ -1,6 +1,8 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DecideApproval } from "../application/classes/approval/DecideApproval.js";
+import { MigrateKnowledgeStore } from "../application/classes/database/MigrateKnowledgeStore.js";
+import { StartDatabase } from "../application/classes/database/StartDatabase.js";
 import { RequestApproval } from "../application/classes/approval/RequestApproval.js";
 import { AnalyzeRepository } from "../application/classes/cleanup/AnalyzeRepository.js";
 import { CheckBatch } from "../application/classes/cleanup/CheckBatch.js";
@@ -65,17 +67,20 @@ import { CleanupReportWriter } from "../infrastructure/classes/reporting/Cleanup
 import { EscalationReportWriter } from "../infrastructure/classes/reporting/EscalationReportWriter.js";
 import { MarkdownReportWriter } from "../infrastructure/classes/reporting/MarkdownReportWriter.js";
 import { MarkdownSkillWriter } from "../infrastructure/classes/reporting/MarkdownSkillWriter.js";
-import { SqliteApprovalStore } from "../infrastructure/classes/sqlite/SqliteApprovalStore.js";
-import { SqliteCleanupStore } from "../infrastructure/classes/sqlite/SqliteCleanupStore.js";
-import { SqliteDocStore } from "../infrastructure/classes/sqlite/SqliteDocStore.js";
-import { SqliteFixLoopStore } from "../infrastructure/classes/sqlite/SqliteFixLoopStore.js";
-import { SqliteLinkedRepositoryStore } from "../infrastructure/classes/sqlite/SqliteLinkedRepositoryStore.js";
-import { SqliteSolutionStore } from "../infrastructure/classes/sqlite/SqliteSolutionStore.js";
+import { EnvFileSettings } from "../infrastructure/classes/config/EnvFileSettings.js";
+import { DockerPostgresServer } from "../infrastructure/classes/postgres/DockerPostgresServer.js";
+import { PostgresApprovalStore } from "../infrastructure/classes/postgres/PostgresApprovalStore.js";
+import { PostgresCleanupStore } from "../infrastructure/classes/postgres/PostgresCleanupStore.js";
+import { PostgresDatabase } from "../infrastructure/classes/postgres/PostgresDatabase.js";
+import { PostgresDocStore } from "../infrastructure/classes/postgres/PostgresDocStore.js";
+import { PostgresFixLoopStore } from "../infrastructure/classes/postgres/PostgresFixLoopStore.js";
+import { PostgresLinkedRepositoryStore } from "../infrastructure/classes/postgres/PostgresLinkedRepositoryStore.js";
+import { PostgresSolutionStore } from "../infrastructure/classes/postgres/PostgresSolutionStore.js";
+import { SqliteKnowledgeCopier } from "../infrastructure/classes/postgres/SqliteKnowledgeCopier.js";
 import { loadCleanupPolicy } from "../infrastructure/helpers/cleanup/loadCleanupPolicy.js";
 import { loadEnvFile } from "../infrastructure/helpers/config/loadEnvFile.js";
 import { loadNoiseRules } from "../infrastructure/helpers/migration/loadNoiseRules.js";
 import { loadQualityPolicy } from "../infrastructure/helpers/quality/loadQualityPolicy.js";
-import { openDatabase } from "../infrastructure/helpers/sqlite/openDatabase.js";
 import type { AppOptions } from "./interfaces/composition/AppOptions.js";
 import type { AppPaths } from "./interfaces/composition/AppPaths.js";
 import type { CleanupParts } from "./interfaces/composition/CleanupParts.js";
@@ -106,13 +111,14 @@ export function appPaths(home = process.env.AISDLC_HOME ?? PACKAGE_ROOT): AppPat
 export function createApp(paths: AppPaths = appPaths(), options: AppOptions = {}) {
   // Tokens, URLs and ports come from `<home>/.env` (or the environment), before anything reads them.
   loadEnvFile(path.join(paths.home, ".env"));
-  const db = openDatabase(paths.database);
-  const solutions = new SqliteSolutionStore(db);
-  const approvals = new SqliteApprovalStore(db);
-  const docs = new SqliteDocStore(db);
+  // PostgreSQL 19 (ADR 0016); it connects on first use, so `db up` works before the URL exists.
+  const db = options.database ?? new PostgresDatabase(process.env.AISDLC_DATABASE_URL);
+  const solutions = new PostgresSolutionStore(db);
+  const approvals = new PostgresApprovalStore(db);
+  const docs = new PostgresDocStore(db);
   const sources = new YamlSourceCatalog(paths.sources);
   const runner = new ExecFileRunner();
-  const linkedRepositories = new SqliteLinkedRepositoryStore(db);
+  const linkedRepositories = new PostgresLinkedRepositoryStore(db);
   // Mirrors aisdlc cloned, and folders the engineer already pulled and linked; both are only read.
   const mirror = new GitRepoMirror(paths.mirrors, runner, linkedRepositories);
 
@@ -120,7 +126,7 @@ export function createApp(paths: AppPaths = appPaths(), options: AppOptions = {}
   const requestApproval = new RequestApproval(approvals);
   const requestDocs = new RequestDocs(sources, docs, requestApproval);
   const parts: CleanupParts = options.cleanup ?? containerParts(paths, runner);
-  const fixLoops = new SqliteFixLoopStore(db);
+  const fixLoops = new PostgresFixLoopStore(db);
   // One loop for every task that is scanned: a solution's eval and a clean-up batch's check (ADR 0010).
   const fixLoop = new SonarFixLoop(fixLoops, loadQualityPolicy(paths.quality), new EscalationReportWriter(),
     options.issueTracker ?? new GhIssueTracker(runner, paths.home), path.join(paths.work, "escalations"));
@@ -177,7 +183,11 @@ export function createApp(paths: AppPaths = appPaths(), options: AppOptions = {}
     cleanup,
     progress,
     sessionLog,
-    close: () => { db.close(); },
+    startDatabase: new StartDatabase(
+      options.databaseServer ?? new DockerPostgresServer(runner, "aisdlc-postgres", "aisdlc-pgdata"),
+      new EnvFileSettings(path.join(paths.home, ".env"))),
+    migrateKnowledgeStore: new MigrateKnowledgeStore(new SqliteKnowledgeCopier(paths.database, db)),
+    close: () => db.close(),
   };
 }
 
@@ -186,11 +196,11 @@ export function createApp(paths: AppPaths = appPaths(), options: AppOptions = {}
  * registries, one for SonarQube. Git, the push and `gh` run on the host with the engineer's own credentials.
  */
 function createCleanup(
-  paths: AppPaths, db: ReturnType<typeof openDatabase>, mirror: GitRepoMirror, host: ExecFileRunner,
+  paths: AppPaths, db: PostgresDatabase, mirror: GitRepoMirror, host: ExecFileRunner,
   parts: CleanupParts, fixLoop: SonarFixLoop, progress: ProgressHub, searchDocs: SearchDocs,
 ) {
   const policy = loadCleanupPolicy(paths.cleanupPolicy);
-  const store = new SqliteCleanupStore(db);
+  const store = new PostgresCleanupStore(db);
   const folders = new CleanupFolders(paths.work);
   const git = new GitWorkspace(host);
   const measure = new MeasureWorkspace(parts.restorer, parts.gates, progress);

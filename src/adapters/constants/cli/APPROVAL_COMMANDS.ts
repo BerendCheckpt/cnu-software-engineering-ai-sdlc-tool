@@ -14,8 +14,8 @@ export const APPROVAL_COMMANDS: CliCommand[] = [
   {
     name: "approvals",
     usage: "approvals                                 list pending approvals, and approved ones not yet carried out",
-    run: (app) => {
-      const open = app.approvals.open();
+    run: async (app) => {
+      const open = await app.approvals.open();
       return open.length ? open.map((a) => renderer.approval(a)).join("\n") : "Nothing waiting for approval.";
     },
   },
@@ -23,7 +23,7 @@ export const APPROVAL_COMMANDS: CliCommand[] = [
     name: "approve",
     usage: "approve <approvalId> [--by <name>]        approve, then carry it out once (re-run to retry a failure)",
     run: async (app, args) => {
-      const approval = app.decideApproval.approve(positional(args, 0, "approval id"), decider(args));
+      const approval = await app.decideApproval.approve(positional(args, 0, "approval id"), decider(args));
       switch (approval.kind) {
         case "download": {
           const { file, chunks } = await app.pullDocs.execute(approval.id);
@@ -32,7 +32,7 @@ export const APPROVAL_COMMANDS: CliCommand[] = [
         case "clone":
           return `Mirrored as ${await app.mirrorRepository.execute(approval.id)}.`;
         case "crystallize":
-          return `Crystallized: ${app.crystallizeMigration.execute(approval)}`;
+          return `Crystallized: ${await app.crystallizeMigration.execute(approval)}`;
         default:
           return renderer.approval(approval);
       }
@@ -41,6 +41,6 @@ export const APPROVAL_COMMANDS: CliCommand[] = [
   {
     name: "deny",
     usage: "deny <approvalId> [--by <name>]",
-    run: (app, args) => renderer.approval(app.decideApproval.deny(positional(args, 0, "approval id"), decider(args))),
+    run: async (app, args) => renderer.approval(await app.decideApproval.deny(positional(args, 0, "approval id"), decider(args))),
   },
 ];

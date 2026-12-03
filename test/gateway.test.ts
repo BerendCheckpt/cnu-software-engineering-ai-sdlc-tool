@@ -9,7 +9,7 @@ import { FrontDoor } from "../src/adapters/classes/frontdoor/FrontDoor.js";
 import { ChatGateway } from "../src/adapters/classes/gateway/ChatGateway.js";
 import { upstreamTarget } from "../src/adapters/helpers/gateway/upstreamTarget.js";
 import { EvaluationResult } from "../src/domain/classes/evaluation/EvaluationResult.js";
-import { defined, gitRepo, tempDir } from "./helpers.js";
+import { defined, gitRepo, tempDir, testDatabase } from "./helpers.js";
 
 interface Received { url: string; authorization?: string; body: Record<string, unknown> }
 
@@ -54,7 +54,7 @@ describe("ChatGateway", () => {
     cpSync(path.resolve("config"), path.join(home, "config"), { recursive: true });
     gitRepo(path.join(home, "mirrors"), "shop-api", { "README.md": "shop\n" });
     const passingGate = { kind: "xunit" as const, evaluate: () => Promise.resolve(new EvaluationResult("xunit", true, "3/3 passed")) };
-    app = createApp(appPaths(home), { evaluators: [passingGate] });
+    app = createApp(appPaths(home), { evaluators: [passingGate], database: testDatabase() });
 
     received = [];
     agent = fakeAgent(received);
@@ -63,10 +63,10 @@ describe("ChatGateway", () => {
     gatewayUrl = await listen(gateway);
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     gateway.close();
     agent.close();
-    app.close();
+    await app.close();
   });
 
   /** An empty token sends no Authorization header. */
@@ -188,7 +188,7 @@ function rawStatus(base: string, requestTarget: string): Promise<number> {
 
 /** One accepted solution, through the real flow: propose, evaluate with a passing gate, a human accepts. */
 async function acceptOrdersSolutionDirectly(app: App): Promise<void> {
-  const id = app.proposeSolution.execute("Add a minimal API endpoint for Orders", "Orders endpoint", "").id;
+  const { id } = await app.proposeSolution.execute("Add a minimal API endpoint for Orders", "Orders endpoint", "");
   await app.evaluateSolution.execute(id, "shop-api");
-  app.acceptSolution.execute(id);
+  await app.acceptSolution.execute(id);
 }

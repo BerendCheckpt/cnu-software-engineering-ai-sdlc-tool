@@ -38,7 +38,7 @@ export const CLEANUP_COMMANDS: CliCommand[] = [
         }
         // The engineer's two choices for a batch that failed its last try.
         case "retry":
-          return `Batch retried: the count starts again.\n${cleanupRenderer.next(app.cleanup.retry.execute(run()))}`;
+          return `Batch retried: the count starts again.\n${cleanupRenderer.next(await app.cleanup.retry.execute(run()))}`;
         case "escalate": {
           const outcome = await app.cleanup.escalate.execute(run());
           return cleanupRenderer.escalation(outcome, run(), await app.cleanup.next.execute(run()));
@@ -48,7 +48,7 @@ export const CLEANUP_COMMANDS: CliCommand[] = [
           return `Batch ${String(batch.number)} skipped.\n${cleanupRenderer.next(await app.cleanup.next.execute(run()))}`;
         }
         case "status": {
-          const { run: current, batches } = app.cleanup.status.execute(run());
+          const { run: current, batches } = await app.cleanup.status.execute(run());
           return cleanupRenderer.status(current, batches);
         }
         case "finish": {

@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { PrepareWorkspace } from "../src/application/classes/evaluation/PrepareWorkspace.js";
 import { RunEvaluations } from "../src/application/classes/evaluation/RunEvaluations.js";
 import { WriteReport } from "../src/application/classes/evaluation/WriteReport.js";
@@ -12,12 +12,12 @@ import { XunitEvaluator } from "../src/infrastructure/classes/evaluation/XunitEv
 import { GitRepoMirror } from "../src/infrastructure/classes/git/GitRepoMirror.js";
 import { ExecFileRunner } from "../src/infrastructure/classes/process/ExecFileRunner.js";
 import { MarkdownReportWriter } from "../src/infrastructure/classes/reporting/MarkdownReportWriter.js";
-import { openDatabase } from "../src/infrastructure/helpers/sqlite/openDatabase.js";
-import { SqliteSolutionStore } from "../src/infrastructure/classes/sqlite/SqliteSolutionStore.js";
+import type { PostgresDatabase } from "../src/infrastructure/classes/postgres/PostgresDatabase.js";
+import { PostgresSolutionStore } from "../src/infrastructure/classes/postgres/PostgresSolutionStore.js";
 import type { IEvaluator } from "../src/ports/interfaces/evaluation/IEvaluator.js";
 import type { IProcessRunner } from "../src/ports/interfaces/process/IProcessRunner.js";
 import type { ProcessResult } from "../src/ports/interfaces/process/ProcessResult.js";
-import { defined, fixLoopFor, gitRepo, mirrorWithRemote, tempDir } from "./helpers.js";
+import { defined, fixLoopFor, gitRepo, mirrorWithRemote, tempDir, testDatabase } from "./helpers.js";
 
 /** Records calls and writes what the real tool would have written. */
 class FakeRunner implements IProcessRunner {
@@ -47,49 +47,53 @@ class SlowEvaluator implements IEvaluator {
 }
 
 describe("RunEvaluations", () => {
-  let store: SqliteSolutionStore;
+  let db: PostgresDatabase;
+  let store: PostgresSolutionStore;
   let work: string;
 
   beforeEach(() => {
-    store = new SqliteSolutionStore(openDatabase(":memory:"));
+    db = testDatabase();
+    store = new PostgresSolutionStore(db);
     work = tempDir();
     SlowEvaluator.maxConcurrent = 0;
   });
 
+  afterEach(async () => { await db.close(); });
+
   const evaluate = async (evaluators: IEvaluator[], id: string) =>
-    (await new RunEvaluations(work, store, () => ({ evaluators, findingSources: [] }), ON_HOST, fixLoopFor(), mirrorWithRemote())
+    (await new RunEvaluations(work, store, () => ({ evaluators, findingSources: [] }), ON_HOST, fixLoopFor({ db }), mirrorWithRemote())
       .execute(id, "shop")).results;
 
   it("runs the gates in parallel and marks a passing draft as evaluated", async () => {
-    const solution = new ProposeSolution(store).execute("add endpoint", "Endpoint", "");
+    const solution = await new ProposeSolution(store).execute("add endpoint", "Endpoint", "");
     const evaluators = [new SlowEvaluator("xunit"), new SlowEvaluator("vitest"), new SlowEvaluator("sonar")];
     const results = await evaluate(evaluators, solution.id);
 
     expect(SlowEvaluator.maxConcurrent).toBe(3);
     expect(results.map((r) => r.kind)).toEqual(["xunit", "vitest", "sonar"]);
-    expect(store.get(solution.id)?.state).toBe("evaluated");
+    expect((await store.get(solution.id))?.state).toBe("evaluated");
   });
 
   it("keeps a draft a draft when one gate fails, and a broken gate does not hide the others", async () => {
-    const solution = new ProposeSolution(store).execute("add endpoint", "Endpoint", "");
+    const solution = await new ProposeSolution(store).execute("add endpoint", "Endpoint", "");
     const broken: IEvaluator = { kind: "sonar", evaluate: () => Promise.reject(new Error("server down")) };
     const results = await evaluate([new SlowEvaluator("xunit"), broken], solution.id);
 
     expect(results[1]?.digest).toBe("error: server down");
-    expect(store.get(solution.id)?.state).toBe("draft");
+    expect((await store.get(solution.id))?.state).toBe("draft");
   });
 
   it("does not count a run where every gate was skipped as a pass", async () => {
-    const solution = new ProposeSolution(store).execute("add endpoint", "Endpoint", "");
+    const solution = await new ProposeSolution(store).execute("add endpoint", "Endpoint", "");
     const skipped: IEvaluator = { kind: "sonar", evaluate: () => Promise.resolve(EvaluationResult.skipped("sonar", "no config")) };
     await evaluate([skipped], solution.id);
-    expect(store.get(solution.id)?.state).toBe("draft");
+    expect((await store.get(solution.id))?.state).toBe("draft");
   });
 
   it("writes a PR report with one row per gate", async () => {
-    const solution = new ProposeSolution(store).execute("add endpoint", "Orders endpoint", "");
+    const solution = await new ProposeSolution(store).execute("add endpoint", "Orders endpoint", "");
     await evaluate([new SlowEvaluator("xunit"), new SlowEvaluator("vitest", false)], solution.id);
-    const report = new WriteReport(work, store, new MarkdownReportWriter()).execute(solution.id, "Adds the endpoint.");
+    const report = await new WriteReport(work, store, new MarkdownReportWriter()).execute(solution.id, "Adds the endpoint.");
 
     expect(readFileSync(report.path, "utf8")).toBe(report.markdown);
     expect(report.markdown).toContain("| xunit | passed | xunit done |");
@@ -101,7 +105,7 @@ describe("RunEvaluations", () => {
     const mirrors = tempDir();
     gitRepo(mirrors, "shop-api", { "README.md": "old\n" });
     const diff = "--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n-old\n+new\n";
-    const solution = new ProposeSolution(store).execute("update readme", "Readme", diff);
+    const solution = await new ProposeSolution(store).execute("update readme", "Readme", diff);
 
     const workspace = await new PrepareWorkspace(work, store, new GitRepoMirror(mirrors, new ExecFileRunner()))
       .execute(solution.id, "shop-api");

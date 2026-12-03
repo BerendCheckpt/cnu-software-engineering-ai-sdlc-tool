@@ -8,7 +8,7 @@ import type { Finding } from "../src/domain/interfaces/cleanup/Finding.js";
 import { EvaluationResult } from "../src/domain/classes/evaluation/EvaluationResult.js";
 import type { CleanupGates } from "../src/ports/interfaces/cleanup/CleanupGates.js";
 import type { ICleanupGateFactory } from "../src/ports/interfaces/cleanup/ICleanupGateFactory.js";
-import { FakeIssueTracker, gitRepo, tempDir } from "./helpers.js";
+import { FakeIssueTracker, gitRepo, tempDir, testDatabase } from "./helpers.js";
 
 /** Stands in for SonarQube: a HACK in `src/` is a HIGH security issue, a TODO a MEDIUM code smell. */
 const sonar = {
@@ -71,11 +71,12 @@ describe("the fix loop of a clean-up", () => {
     app = createApp(appPaths(home), {
       cleanup: { sandbox: { ensureAvailable: () => Promise.resolve() }, restorer: { restore: () => Promise.resolve() }, gates, formatters: [] },
       issueTracker: tracker,
+      database: testDatabase(),
     });
   };
 
   beforeEach(() => { start(); });
-  afterEach(() => { app.close(); });
+  afterEach(async () => { await app.close(); });
 
   const edit = (workspace: string, change: (text: string) => string) => {
     const file = path.join(workspace, "src", "calc.ts");
@@ -83,7 +84,7 @@ describe("the fix loop of a clean-up", () => {
   };
 
   it("does not commit a batch while one of its MEDIUM code smells is still open (run b4b98e00)", async () => {
-    app.close();
+    await app.close();
     start("[maintainability]");
     const { run } = await app.cleanup.analyze.execute("shop");
     await app.cleanup.next.execute(run.id);
@@ -145,7 +146,7 @@ describe("the fix loop of a clean-up", () => {
     await expect(app.cleanup.finish.execute(run.id)).rejects.toThrow(/not finished/);
 
     // Retry: two more tries.
-    expect(app.cleanup.retry.execute(run.id).kind).toBe("work");
+    expect((await app.cleanup.retry.execute(run.id)).kind).toBe("work");
     // The count starts again, but the tries before the retry are still shown.
     const afterRetry = await app.cleanup.check.execute(run.id);
     expect(afterRetry).toMatchObject({ kind: "regression", tries: 1 });
@@ -174,7 +175,7 @@ describe("the fix loop of a clean-up", () => {
   }, 30_000);
 
   it("does not finish while a blocking issue is neither fixed nor escalated", async () => {
-    app.close();
+    await app.close();
     start("[maintainability]");
     const analysis = await app.cleanup.analyze.execute("shop");
     const { run } = analysis;

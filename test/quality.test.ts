@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 import path from "node:path";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ReopenSolution } from "../src/application/classes/evaluation/ReopenSolution.js";
 import { ReviseSolution } from "../src/application/classes/evaluation/ReviseSolution.js";
 import { RunEvaluations } from "../src/application/classes/evaluation/RunEvaluations.js";
@@ -17,14 +17,14 @@ import { gitHubRepository } from "../src/infrastructure/helpers/git/gitHubReposi
 import { hostOf } from "../src/infrastructure/helpers/git/hostOf.js";
 import { loadQualityPolicy } from "../src/infrastructure/helpers/quality/loadQualityPolicy.js";
 import { EscalationReportWriter } from "../src/infrastructure/classes/reporting/EscalationReportWriter.js";
-import { openDatabase } from "../src/infrastructure/helpers/sqlite/openDatabase.js";
-import { SqliteFixLoopStore } from "../src/infrastructure/classes/sqlite/SqliteFixLoopStore.js";
-import { SqliteSolutionStore } from "../src/infrastructure/classes/sqlite/SqliteSolutionStore.js";
+import type { PostgresDatabase } from "../src/infrastructure/classes/postgres/PostgresDatabase.js";
+import { PostgresFixLoopStore } from "../src/infrastructure/classes/postgres/PostgresFixLoopStore.js";
+import { PostgresSolutionStore } from "../src/infrastructure/classes/postgres/PostgresSolutionStore.js";
 import type { IFindingSource } from "../src/ports/interfaces/cleanup/IFindingSource.js";
 import type { IIssueTracker } from "../src/ports/interfaces/quality/IIssueTracker.js";
 import type { IProcessRunner } from "../src/ports/interfaces/process/IProcessRunner.js";
 import type { ProcessResult } from "../src/ports/interfaces/process/ProcessResult.js";
-import { FakeIssueTracker, fixLoopFor, mirrorWithRemote, tempDir } from "./helpers.js";
+import { FakeIssueTracker, fixLoopFor, mirrorWithRemote, tempDir, testDatabase } from "./helpers.js";
 
 const issue = (severity: string, rule = "S1", file = "src/a.ts", source = "sonar"): Finding =>
   ({ source, rule, category: "security", severity, file, line: 1, message: `${rule} in ${file}` });
@@ -94,13 +94,15 @@ describe("FixLoop", () => {
     expect([loop.state, loop.failures]).toEqual(["clean", 1]);
   });
 
-  it("is kept in SQLite", () => {
-    const store = new SqliteFixLoopStore(openDatabase(":memory:"));
+  it("is kept in PostgreSQL", async () => {
+    const db = testDatabase();
+    const store = new PostgresFixLoopStore(db);
     const loop = FixLoop.start("solution:9");
     loop.record(attempt([issue("BLOCKER")]), policy);
-    store.save(loop);
-    expect(store.get("solution:9")?.toProps()).toEqual(loop.toProps());
-    expect(store.get("solution:0")).toBeUndefined();
+    await store.save(loop);
+    expect((await store.get("solution:9"))?.toProps()).toEqual(loop.toProps());
+    expect(await store.get("solution:0")).toBeUndefined();
+    await db.close();
   });
 });
 
@@ -158,7 +160,8 @@ describe("escalation", () => {
 });
 
 describe("the fix loop of a solution", () => {
-  let store: SqliteSolutionStore;
+  let db: PostgresDatabase;
+  let store: PostgresSolutionStore;
   let work: string;
   let open: Finding[];
   let tracker: FakeIssueTracker;
@@ -168,12 +171,15 @@ describe("the fix loop of a solution", () => {
   const ON_HOST = { sandbox: { ensureAvailable: () => Promise.resolve() }, restorer: { restore: () => Promise.resolve() } };
 
   beforeEach(() => {
-    store = new SqliteSolutionStore(openDatabase(":memory:"));
+    db = testDatabase();
+    store = new PostgresSolutionStore(db);
     work = tempDir();
     tracker = new FakeIssueTracker();
   });
 
-  const setup = (fixLoop = fixLoopFor({ tracker })) => ({
+  afterEach(async () => { await db.close(); });
+
+  const setup = (fixLoop = fixLoopFor({ tracker, db })) => ({
     fixLoop,
     evaluate: new RunEvaluations(work, store, () => ({ evaluators: [passing], findingSources: [sonar] }), ON_HOST, fixLoop,
       mirrorWithRemote("https://github.com/org/shop.git")),
@@ -181,61 +187,61 @@ describe("the fix loop of a solution", () => {
 
   it("asks for a fix while a blocking issue is open, never blocks on MEDIUM, and evaluates a clean revision", async () => {
     const { evaluate } = setup();
-    const solution = new ProposeSolution(store).execute("migrate", "Migrate", "diff 1");
+    const solution = await new ProposeSolution(store).execute("migrate", "Migrate", "diff 1");
     open = [issue("HIGH", "S2068"), issue("MEDIUM", "S3")];
 
     const first = await evaluate.execute(solution.id, "shop");
     expect(first.loop).toEqual({ kind: "fix-required", failures: 1, maxFixAttempts: 3 });
     expect([first.blocking.map((b) => b.finding.rule), first.reported.map((r) => r.finding.rule)]).toEqual([["S2068"], ["S3"]]);
-    expect(store.get(solution.id)?.state).toBe("draft");
+    expect((await store.get(solution.id))?.state).toBe("draft");
 
-    new ReviseSolution(work, store).execute(solution.id, "diff 2");
+    await new ReviseSolution(work, store).execute(solution.id, "diff 2");
     open = [issue("MEDIUM", "S3")];
     const second = await evaluate.execute(solution.id, "shop");
     expect(second.loop.kind).toBe("clean");
     expect(second.reported).toHaveLength(1);
-    expect(store.get(solution.id)?.state).toBe("evaluated");
-    expect(store.get(solution.id)?.diff).toBe("diff 2");
-    expect(() => new ReviseSolution(work, store).execute(solution.id, "diff 3")).toThrow(/Only a draft/);
+    expect((await store.get(solution.id))?.state).toBe("evaluated");
+    expect((await store.get(solution.id))?.diff).toBe("diff 2");
+    await expect(new ReviseSolution(work, store).execute(solution.id, "diff 3")).rejects.toThrow(/Only a draft/);
   });
 
   it("escalates the fourth failure to a GitHub issue, then refuses until a human reopens it", async () => {
     const { evaluate, fixLoop } = setup();
-    const solution = new ProposeSolution(store).execute("migrate", "Migrate", "diff");
+    const solution = await new ProposeSolution(store).execute("migrate", "Migrate", "diff");
     open = [issue("BLOCKER")];
     for (let i = 0; i < 3; i++) expect((await evaluate.execute(solution.id, "shop")).loop.kind).toBe("fix-required");
 
     const fourth = await evaluate.execute(solution.id, "shop");
     expect(fourth.loop).toEqual({ kind: "escalated", failures: 4, where: "https://github.com/org/shop/issues/1" });
-    expect(store.get(solution.id)?.state).toBe("escalated");
+    expect((await store.get(solution.id))?.state).toBe("escalated");
     const opened = tracker.opened;
     expect(opened).toHaveLength(1);
     expect(opened[0]?.remoteUrl).toBe("https://github.com/org/shop.git");
     expect(opened[0]?.body).toContain(`aisdlc eval ${solution.id} --repo shop`);
     await expect(evaluate.execute(solution.id, "shop")).rejects.toThrow(/escalated to a human.*aisdlc reopen/);
 
-    new ReopenSolution(store, fixLoop).execute(solution.id);
-    expect(store.get(solution.id)?.state).toBe("draft");
+    await new ReopenSolution(store, fixLoop).execute(solution.id);
+    expect((await store.get(solution.id))?.state).toBe("draft");
     open = [];
     expect((await evaluate.execute(solution.id, "shop")).loop.kind).toBe("clean");
   });
 
   it("still escalates, with a note, when the issue cannot be opened", async () => {
     const failing: IIssueTracker = { open: () => Promise.reject(new Error("gh is not installed")) };
-    const { evaluate } = setup(fixLoopFor({ tracker: failing, maxFixAttempts: 0 }));
-    const solution = new ProposeSolution(store).execute("migrate", "Migrate", "diff");
+    const { evaluate } = setup(fixLoopFor({ tracker: failing, maxFixAttempts: 0, db }));
+    const solution = await new ProposeSolution(store).execute("migrate", "Migrate", "diff");
     open = [issue("HIGH")];
     const outcome = await evaluate.execute(solution.id, "shop");
     expect(outcome.loop.kind).toBe("escalated");
     expect(outcome.loop.kind === "escalated" && outcome.loop.where).toMatch(/could not be opened: gh is not installed.*\.md/);
-    expect(store.get(solution.id)?.state).toBe("escalated");
+    expect((await store.get(solution.id))?.state).toBe("escalated");
   });
 
   it("counts a failing gate, and an unreadable SonarQube, as a failed check", async () => {
-    const solution = new ProposeSolution(store).execute("migrate", "Migrate", "diff");
+    const solution = await new ProposeSolution(store).execute("migrate", "Migrate", "diff");
     const broken: IFindingSource = { name: "sonar", collect: () => Promise.reject(new Error("401")) };
     const evaluate = new RunEvaluations(work, store, () => ({ evaluators: [passing], findingSources: [broken] }), ON_HOST,
-      fixLoopFor(), mirrorWithRemote());
+      fixLoopFor({ db }), mirrorWithRemote());
     const outcome = await evaluate.execute(solution.id, "shop");
     expect(outcome.loop.kind).toBe("fix-required");
     expect(outcome.problems).toEqual(["SonarQube issues could not be read: 401"]);

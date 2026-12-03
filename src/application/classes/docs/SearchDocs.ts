@@ -11,7 +11,7 @@ export class SearchDocs {
     private readonly normalizer = new TextNormalizer(),
   ) {}
 
-  execute(query: string, framework?: string, version?: string): DocChunk[] {
+  execute(query: string, framework?: string, version?: string): Promise<DocChunk[]> {
     return this.docs.search(this.normalizer.terms(query), MAX_RESULTS, framework, version);
   }
 }

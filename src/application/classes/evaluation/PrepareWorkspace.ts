@@ -16,7 +16,7 @@ export class PrepareWorkspace {
   }
 
   async execute(solutionId: string, repository: string): Promise<string> {
-    const solution = requireSolution(this.store, solutionId);
+    const solution = await requireSolution(this.store, solutionId);
     const workspace = this.work.resolve(solution.id);
     await this.mirror.checkout(repository, workspace);
     if (solution.diff.trim()) await this.mirror.applyPatch(workspace, solution.diff);

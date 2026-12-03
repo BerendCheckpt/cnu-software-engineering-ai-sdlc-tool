@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { RequestApproval } from "../src/application/classes/approval/RequestApproval.js";
 import { RequestDocs } from "../src/application/classes/docs/RequestDocs.js";
 import { PlanMigration } from "../src/application/classes/migration/PlanMigration.js";
@@ -15,10 +15,10 @@ import { loadNoiseRules } from "../src/infrastructure/helpers/migration/loadNois
 import { GitRepoMirror } from "../src/infrastructure/classes/git/GitRepoMirror.js";
 import { YamlMigrationCatalog } from "../src/infrastructure/classes/migration/YamlMigrationCatalog.js";
 import { ExecFileRunner } from "../src/infrastructure/classes/process/ExecFileRunner.js";
-import { openDatabase } from "../src/infrastructure/helpers/sqlite/openDatabase.js";
-import { SqliteApprovalStore } from "../src/infrastructure/classes/sqlite/SqliteApprovalStore.js";
-import { SqliteDocStore } from "../src/infrastructure/classes/sqlite/SqliteDocStore.js";
-import { defined, FakeCatalog, gitRepo, tempDir } from "./helpers.js";
+import type { PostgresDatabase } from "../src/infrastructure/classes/postgres/PostgresDatabase.js";
+import { PostgresApprovalStore } from "../src/infrastructure/classes/postgres/PostgresApprovalStore.js";
+import { PostgresDocStore } from "../src/infrastructure/classes/postgres/PostgresDocStore.js";
+import { defined, FakeCatalog, gitRepo, tempDir, testDatabase } from "./helpers.js";
 
 const source = (id: string, version: string): DocSource =>
   ({ id, framework: "dotnet", version, url: `https://learn.microsoft.com/${id}` });
@@ -42,15 +42,16 @@ const CATALOG_YAML = `migrations:
 `;
 
 describe("PlanMigration", () => {
-  let docs: SqliteDocStore;
-  let approvals: SqliteApprovalStore;
+  let db: PostgresDatabase;
+  let docs: PostgresDocStore;
+  let approvals: PostgresApprovalStore;
   let root: string;
   let planner: PlanMigration;
 
   beforeEach(() => {
-    const db = openDatabase(":memory:");
-    docs = new SqliteDocStore(db);
-    approvals = new SqliteApprovalStore(db);
+    db = testDatabase();
+    docs = new PostgresDocStore(db);
+    approvals = new PostgresApprovalStore(db);
     root = tempDir();
     const catalogFile = path.join(root, "migrations.yaml");
     writeFileSync(catalogFile, CATALOG_YAML);
@@ -58,6 +59,8 @@ describe("PlanMigration", () => {
     gitRepo(mirrors, "shop-api", { "src/Cache.cs": "var formatter = new BinaryFormatter();\n" });
     planner = plannerWith(NO_NOISE_RULES);
   });
+
+  afterEach(async () => { await db.close(); });
 
   const plannerWith = (rules: NoiseRules) => new PlanMigration(
     path.join(root, "work"),
@@ -68,9 +71,9 @@ describe("PlanMigration", () => {
     rules,
   );
 
-  const loadDocs = (...sources: DocSource[]) => {
+  const loadDocs = async (...sources: DocSource[]) => {
     for (const s of sources) {
-      docs.replaceChunks(s, new MarkdownChunker().chunk(s, "## BinaryFormatter removed\n\nUse `System.Text.Json` instead."));
+      await docs.replaceChunks(s, new MarkdownChunker().chunk(s, "## BinaryFormatter removed\n\nUse `System.Text.Json` instead."));
     }
   };
 
@@ -88,32 +91,32 @@ describe("PlanMigration", () => {
   it("hands the retailer-plugin pair to its agent, without docs or a mirror, in any case", async () => {
     const outcome = await planner.execute({ from: "CKP-RetailerPlugin", to: "cnu-retailerplugin", repository: "not-linked" });
     expect(outcome).toMatchObject({ kind: "delegate", agent: "cnu:shiva" });
-    expect(approvals.pending()).toEqual([]);
+    expect(await approvals.pending()).toEqual([]);
   });
 
   it("asks a human to approve the missing docs, and downloads nothing itself", async () => {
-    loadDocs(NET9);
+    await loadDocs(NET9);
     const outcome = await planner.execute({ from: "net9", to: "net10", repository: "shop-api" });
     expect(outcome.kind).toBe("docs-missing");
     if (outcome.kind !== "docs-missing") return;
     expect(outcome.missing).toEqual(["dotnet-10-compat"]);
-    expect(approvals.get(defined(outcome.approvalIds[0], "approval id"))?.status).toBe("pending");
+    expect((await approvals.get(defined(outcome.approvalIds[0], "approval id")))?.status).toBe("pending");
   });
 
   it("escalates when an official source for a required doc is unknown", async () => {
-    loadDocs(NET9);
+    await loadDocs(NET9);
     const outcome = await planner.execute({ from: "net9", to: "net11", repository: "shop-api" });
     expect(outcome).toEqual({ kind: "escalate", reason: "No official documentation source for dotnet-11-compat." });
   });
 
   it("asks for the repository when it is not mirrored", async () => {
-    loadDocs(NET9, NET10);
+    await loadDocs(NET9, NET10);
     expect(await planner.execute({ from: "net9", to: "net10", repository: "billing" }))
       .toEqual({ kind: "repo-missing", repository: "billing" });
   });
 
   it("plans steps from the target docs and the code that uses the named APIs", async () => {
-    loadDocs(NET9, NET10);
+    await loadDocs(NET9, NET10);
     const outcome = await planner.execute({ from: "net9", to: "net10", repository: "shop-api" });
     if (outcome.kind !== "plan") throw new Error(`expected a plan, got ${outcome.kind}`);
 
@@ -186,8 +189,8 @@ Use \`System.Text.Json\` instead.`;
 
     const plan = async (repo: string, files: Record<string, string>, markdown = NOISY_DOCS) => {
       gitRepo(path.join(root, "mirrors"), repo, files);
-      loadDocs(NET9);
-      docs.replaceChunks(NET10, new MarkdownChunker(RULES.boilerplateHeadings).chunk(NET10, markdown));
+      await loadDocs(NET9);
+      await docs.replaceChunks(NET10, new MarkdownChunker(RULES.boilerplateHeadings).chunk(NET10, markdown));
       const outcome = await plannerWith(RULES).execute({ from: "net9", to: "net10", repository: repo });
       if (outcome.kind !== "plan") throw new Error(`expected a plan, got ${outcome.kind}`);
       return outcome;

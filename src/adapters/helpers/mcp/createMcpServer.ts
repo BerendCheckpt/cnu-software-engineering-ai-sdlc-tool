@@ -22,7 +22,7 @@ export function createMcpServer(app: App, renderer = new TextRenderer()): McpSer
   server.registerTool("find_solutions", {
     description: "Find accepted solutions for a task, with their test results and where they were applied.",
     inputSchema: { prompt: z.string().min(3).max(2000) },
-  }, ({ prompt }) => run(() => renderer.matches(app.lookup.execute(prompt).matches)));
+  }, ({ prompt }) => run(async () => renderer.matches((await app.lookup.execute(prompt)).matches)));
 
   server.registerTool("search_docs", {
     description: "Search the local official documentation. Returns at most 5 sections.",
@@ -31,7 +31,7 @@ export function createMcpServer(app: App, renderer = new TextRenderer()): McpSer
       framework: z.string().max(40).optional(),
       version: z.string().max(20).optional(),
     },
-  }, ({ query, framework, version }) => run(() => renderer.chunks(app.searchDocs.execute(query, framework, version))));
+  }, ({ query, framework, version }) => run(async () => renderer.chunks(await app.searchDocs.execute(query, framework, version))));
 
   server.registerTool("search_code", {
     description: "Search a mirrored repository for identifiers. Returns at most 5 lines.",
@@ -56,9 +56,9 @@ export function createMcpServer(app: App, renderer = new TextRenderer()): McpSer
       target: z.string().max(500),
       reason: z.string().min(3).max(300),
     },
-  }, ({ kind, target, reason }) => run(() => {
-    if (kind === "clone") return `${renderer.approval(app.requestClone.execute(target, reason))}. Wait for the engineer.`;
-    const result = app.requestDocs.execute(target, reason);
+  }, ({ kind, target, reason }) => run(async () => {
+    if (kind === "clone") return `${renderer.approval(await app.requestClone.execute(target, reason))}. Wait for the engineer.`;
+    const result = await app.requestDocs.execute(target, reason);
     if (result.kind === "present") return `${target} is already available; use search_docs.`;
     if (result.kind === "unknown") return `${target} has no known official source. Tell the engineer; do not continue.`;
     return `${renderer.approval(result.approval)}. Wait for the engineer.`;
@@ -71,8 +71,8 @@ export function createMcpServer(app: App, renderer = new TextRenderer()): McpSer
       summary: z.string().min(3).max(300),
       diff: z.string().max(200_000),
     },
-  }, ({ prompt, summary, diff }) => run(() => {
-    const solution = app.proposeSolution.execute(prompt, summary, diff);
+  }, ({ prompt, summary, diff }) => run(async () => {
+    const solution = await app.proposeSolution.execute(prompt, summary, diff);
     return `draft solution ${solution.id} saved. Evaluate it with run_evaluations.`;
   }));
 
@@ -85,8 +85,8 @@ export function createMcpServer(app: App, renderer = new TextRenderer()): McpSer
   server.registerTool("revise_solution", {
     description: "Replace a draft's diff with your fixed version. diff is the whole change as a unified diff.",
     inputSchema: { solutionId: z.string().max(100), diff: z.string().max(200_000) },
-  }, ({ solutionId, diff }) => run(() => {
-    const solution = app.reviseSolution.execute(solutionId, diff);
+  }, ({ solutionId, diff }) => run(async () => {
+    const solution = await app.reviseSolution.execute(solutionId, diff);
     return `draft ${solution.id} revised. Run run_evaluations again.`;
   }));
 

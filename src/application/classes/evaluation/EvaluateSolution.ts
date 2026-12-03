@@ -17,6 +17,6 @@ export class EvaluateSolution {
   async execute(solutionId: string, repository: string): Promise<EvaluationOutcome & { reportPath: string }> {
     if (!existsSync(new PathGuard(this.workRoot).resolve(solutionId))) await this.prepare.execute(solutionId, repository);
     const outcome = await this.run.execute(solutionId, repository);
-    return { ...outcome, reportPath: this.report.execute(solutionId).path };
+    return { ...outcome, reportPath: (await this.report.execute(solutionId)).path };
   }
 }

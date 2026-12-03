@@ -8,7 +8,7 @@ import type { App } from "../src/adapters/types/composition/App.js";
 import { appPaths, createApp } from "../src/adapters/composition.js";
 import { samePath } from "../src/domain/helpers/repository/samePath.js";
 import { EvaluationResult } from "../src/domain/classes/evaluation/EvaluationResult.js";
-import { defined, gitRepo, tempDir } from "./helpers.js";
+import { defined, gitRepo, tempDir, testDatabase } from "./helpers.js";
 
 const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 
@@ -37,10 +37,11 @@ describe("a repository folder the engineer already pulled", () => {
         sandbox: { ensureAvailable: () => Promise.resolve() }, restorer: { restore: () => Promise.resolve() }, formatters: [],
         gates: { forRun: () => ({ evaluators: [passing], findingSources: [], release: () => Promise.resolve(undefined) }) },
       },
+      database: testDatabase(),
     });
   });
 
-  afterEach(() => { app.close(); });
+  afterEach(async () => { await app.close(); });
 
   const run = (argv: string[], cwd?: string) => {
     const { command, args } = parse(argv);
@@ -68,20 +69,20 @@ describe("a repository folder the engineer already pulled", () => {
     expect((await app.linkRepository.execute(twin, "shop-copy")).entry.name).toBe("shop-copy");
 
     gitRepo(path.join(home, "mirrors"), "cloned", { "b.txt": "b\n" });
-    expect(app.linkRepository.list().map((e) => `${e.name}:${e.kind}`)).toEqual(["Shop-App:linked", "shop-copy:linked", "cloned:mirror"]);
+    expect((await app.linkRepository.list()).map((e) => `${e.name}:${e.kind}`)).toEqual(["Shop-App:linked", "shop-copy:linked", "cloned:mirror"]);
     // A folder inside a mirror is that mirror, not a new link.
     expect((await app.linkRepository.execute(path.join(home, "mirrors", "cloned")))).toMatchObject({ created: false, entry: { name: "cloned" } });
 
-    app.linkRepository.unlink("shop-copy");
+    await app.linkRepository.unlink("shop-copy");
     expect(readFileSync(path.join(twin, "a.txt"), "utf8")).toBe("a\n");
-    expect(() => { app.linkRepository.unlink("shop-copy"); }).toThrow(/No linked folder/);
+    await expect(app.linkRepository.unlink("shop-copy")).rejects.toThrow(/No linked folder/);
   });
 
   it("evaluates from the current folder's last commit, says what is not committed, and leaves the folder alone", async () => {
     writeFileSync(path.join(pulled, "README.md"), "work in progress\n");
     const branch = git(pulled, "rev-parse", "--abbrev-ref", "HEAD");
     const diff = "--- a/src/orders.ts\n+++ b/src/orders.ts\n@@ -1 +1 @@\n-export const UseHttps = true;\n+export const UseHttps = false;\n";
-    const solution = app.proposeSolution.execute("turn off https", "No https", diff);
+    const solution = await app.proposeSolution.execute("turn off https", "No https", diff);
 
     const result = await run(["eval", solution.id], path.join(pulled, "src"));
     const [using, note] = result.text.split("\n");
@@ -111,6 +112,6 @@ describe("a repository folder the engineer already pulled", () => {
   it("leaves --repo required outside a git repository, and an explicit --repo wins", async () => {
     await expect(run(["eval", "some-id"], tempDir())).rejects.toThrow(/--repo is required/);
     await expect(run(["eval", "some-id", "--repo", "elsewhere"], pulled)).rejects.toThrow(/No solution some-id/);
-    expect(app.linkRepository.list()).toEqual([]);
+    expect(await app.linkRepository.list()).toEqual([]);
   });
 });
