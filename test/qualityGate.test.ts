@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { QualityRenderer } from "../src/adapters/classes/render/QualityRenderer.js";
@@ -23,6 +23,7 @@ import { ContainerQualityRunFactory } from "../src/infrastructure/classes/qualit
 import { FileProfileSource } from "../src/infrastructure/classes/quality/FileProfileSource.js";
 import { GitWorkingTreeSnapshot } from "../src/infrastructure/classes/workspace/GitWorkingTreeSnapshot.js";
 import { loadQualityPolicy } from "../src/infrastructure/helpers/quality/loadQualityPolicy.js";
+import { removeTree } from "../src/infrastructure/helpers/workspace/removeTree.js";
 import type { IFindingSource } from "../src/ports/interfaces/cleanup/IFindingSource.js";
 import type { IEvaluator } from "../src/ports/interfaces/evaluation/IEvaluator.js";
 import type { IProcessRunner } from "../src/ports/interfaces/process/IProcessRunner.js";
@@ -314,6 +315,21 @@ describe("GitWorkingTreeSnapshot", () => {
 
   it("refuses a folder that is not a git repository", async () => {
     await expect(snapshot.copy(tempDir(), path.join(tempDir(), "copy"))).rejects.toThrow(/not a git repository/);
+  });
+});
+
+describe("removeTree", () => {
+  it("deletes a folder with links in it without a shell, and leaves what the links point to", () => {
+    const outside = tempDir();
+    writeFileSync(path.join(outside, "keep.txt"), "keep\n");
+    const target = path.join(tempDir(), "copy");
+    mkdirSync(path.join(target, ".venv", "bin"), { recursive: true });
+    writeFileSync(path.join(target, ".venv", "bin", "python"), "x\n");
+    symlinkSync(outside, path.join(target, ".venv", "lib"), process.platform === "win32" ? "junction" : "dir");
+
+    removeTree(target);
+    expect(existsSync(target)).toBe(false);
+    expect(readFileSync(path.join(outside, "keep.txt"), "utf8")).toBe("keep\n");
   });
 });
 

@@ -5,6 +5,7 @@ import type { IProcessRunner } from "../../../ports/interfaces/process/IProcessR
 import type { IWorkspaceSnapshot } from "../../../ports/interfaces/workspace/IWorkspaceSnapshot.js";
 import { errorMessage } from "../../../shared/helpers/errors/errorMessage.js";
 import { toolFailure } from "../../../shared/helpers/process/toolFailure.js";
+import { removeTree } from "../../helpers/workspace/removeTree.js";
 
 /**
  * The working tree as git sees it, uncommitted changes included: tracked files plus new files that are not ignored.
@@ -33,15 +34,19 @@ export class GitWorkingTreeSnapshot implements IWorkspaceSnapshot {
 
   /**
    * Tools in Linux containers leave Linux symlinks in the copy (a Python `.venv`). On Windows those are reparse
-   * points Node cannot delete, so `rmdir /s /q` removes what `rmSync` could not.
+   * points `rmSync` cannot stat, so `removeTree` unlinks what `rmSync` could not, without a shell.
    */
-  async remove(target: string): Promise<string | undefined> {
+  remove(target: string): Promise<string | undefined> {
     try {
       rmSync(target, { recursive: true, force: true });
     } catch (error) {
-      if (process.platform === "win32") await this.host.run("cmd", ["/d", "/c", "rmdir", "/s", "/q", target], path.dirname(target));
-      if (existsSync(target)) return `Could not remove ${target}: ${errorMessage(error)}. Delete it by hand.`;
+      try {
+        removeTree(target);
+      } catch {
+        // The message below names the first failure, which says why.
+      }
+      if (existsSync(target)) return Promise.resolve(`Could not remove ${target}: ${errorMessage(error)}. Delete it by hand.`);
     }
-    return undefined;
+    return Promise.resolve(undefined);
   }
 }
