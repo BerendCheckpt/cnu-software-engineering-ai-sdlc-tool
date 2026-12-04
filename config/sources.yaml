@@ -28,6 +28,15 @@ sources:
   - { id: csharp-14, framework: csharp, version: "14", url: https://learn.microsoft.com/en-us/dotnet/csharp/whats-new/csharp-14 }
   - { id: csharp-15, framework: csharp, version: "15", url: https://learn.microsoft.com/en-us/dotnet/csharp/whats-new/csharp-15 }
 
+  # .NET 11 (all URLs answered 200 on 2026-12-04)
+  - { id: dotnet-11-overview, framework: dotnet, version: "11", url: https://learn.microsoft.com/en-us/dotnet/core/whats-new/dotnet-11/overview }
+  - { id: dotnet-11-sdk, framework: dotnet, version: "11", url: https://learn.microsoft.com/en-us/dotnet/core/whats-new/dotnet-11/sdk }
+  - { id: dotnet-11-runtime, framework: dotnet, version: "11", url: https://learn.microsoft.com/en-us/dotnet/core/whats-new/dotnet-11/runtime }
+  - { id: dotnet-11-libraries, framework: dotnet, version: "11", url: https://learn.microsoft.com/en-us/dotnet/core/whats-new/dotnet-11/libraries }
+  - { id: dotnet-11-compat, framework: dotnet, version: "11", url: https://learn.microsoft.com/en-us/dotnet/core/compatibility/11 }
+  - { id: aspnetcore-11, framework: aspnetcore, version: "11", url: https://learn.microsoft.com/en-us/aspnet/core/release-notes/aspnetcore-11 }
+  - { id: aspnetcore-migrate-10-to-11, framework: aspnetcore, version: "11", url: https://learn.microsoft.com/en-us/aspnet/core/migration/100-to-110 }
+
   # .NET 10
   - { id: aspnetcore-10, framework: aspnetcore, version: "10", url: https://learn.microsoft.com/en-us/aspnet/core/release-notes/aspnetcore-10.0 }
   - { id: dotnet-10-sdk, framework: dotnet, version: "10", url: https://learn.microsoft.com/en-us/dotnet/core/whats-new/dotnet-10/sdk }
