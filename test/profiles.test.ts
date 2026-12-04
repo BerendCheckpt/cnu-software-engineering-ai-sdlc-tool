@@ -1,5 +1,6 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { ESLint } from "eslint";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { appPaths, createApp } from "../src/adapters/composition.js";
 import { dispatch } from "../src/adapters/helpers/cli/dispatch.js";
@@ -597,5 +598,14 @@ describe("aisdlc quality profile", () => {
     await expect(run(["quality", "profile", "diff", tempDir()])).rejects.toThrow(/No \.NET, JavaScript\/TypeScript or Python project found/);
     await expect(run(["quality", "profile"])).rejects.toThrow(/Use: quality check/);
     await expect(run(["quality", "profile", "remove"])).rejects.toThrow(/Use: quality check/);
+  });
+});
+
+describe("the TypeScript profile", () => {
+  it("allows only strict equality, also against null", async () => {
+    const eslint = new ESLint({ cwd: tempDir(), overrideConfigFile: path.join(PROFILES, "typescript", "eslint.config.mjs") });
+    const [result] = await eslint.lintText(
+      "export const same = (a, b) => a == b || a != null;\nexport const strict = (a, b) => a === b;\n", { filePath: "x.mjs" });
+    expect(defined(result).messages.map((m) => [m.ruleId, m.line])).toEqual([["eqeqeq", 1], ["eqeqeq", 1]]);
   });
 });

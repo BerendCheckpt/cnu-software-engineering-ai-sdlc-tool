@@ -11,6 +11,8 @@ export default tseslint.config(
   {
     languageOptions: { parserOptions: { projectService: true, tsconfigRootDir: process.cwd() } },
     linterOptions: { reportUnusedDisableDirectives: "error" },
+    // == and != convert types first (0 == "" is true). Always === and !==, also against null.
+    rules: { eqeqeq: ["error", "always"] },
   },
   { files: ["**/*.js", "**/*.mjs", "**/*.cjs"], ...tseslint.configs.disableTypeChecked },
 );
