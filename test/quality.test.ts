@@ -24,7 +24,7 @@ import type { IFindingSource } from "../src/ports/interfaces/cleanup/IFindingSou
 import type { IIssueTracker } from "../src/ports/interfaces/quality/IIssueTracker.js";
 import type { IProcessRunner } from "../src/ports/interfaces/process/IProcessRunner.js";
 import type { ProcessResult } from "../src/ports/interfaces/process/ProcessResult.js";
-import { FakeIssueTracker, fixLoopFor, mirrorWithRemote, tempDir, testDatabase } from "./helpers.js";
+import { FakeIssueTracker, fixLoopFor, mirrorWithRemote, shippedProfiles, tempDir, testDatabase } from "./helpers.js";
 
 const issue = (severity: string, rule = "S1", file = "src/a.ts", source = "sonar"): Finding =>
   ({ source, rule, category: "security", severity, file, line: 1, message: `${rule} in ${file}` });
@@ -182,7 +182,7 @@ describe("the fix loop of a solution", () => {
   const setup = (fixLoop = fixLoopFor({ tracker, db })) => ({
     fixLoop,
     evaluate: new RunEvaluations(work, store, () => ({ evaluators: [passing], findingSources: [sonar] }), ON_HOST, fixLoop,
-      mirrorWithRemote("https://github.com/org/shop.git")),
+      mirrorWithRemote("https://github.com/org/shop.git"), shippedProfiles()),
   });
 
   it("asks for a fix while a blocking issue is open, never blocks on MEDIUM, and evaluates a clean revision", async () => {
@@ -241,9 +241,9 @@ describe("the fix loop of a solution", () => {
     const solution = await new ProposeSolution(store).execute("migrate", "Migrate", "diff");
     const broken: IFindingSource = { name: "sonar", collect: () => Promise.reject(new Error("401")) };
     const evaluate = new RunEvaluations(work, store, () => ({ evaluators: [passing], findingSources: [broken] }), ON_HOST,
-      fixLoopFor({ db }), mirrorWithRemote());
+      fixLoopFor({ db }), mirrorWithRemote(), shippedProfiles());
     const outcome = await evaluate.execute(solution.id, "shop");
     expect(outcome.loop.kind).toBe("fix-required");
-    expect(outcome.problems).toEqual(["SonarQube issues could not be read: 401"]);
+    expect(outcome.problems).toEqual(["sonar findings could not be read: 401"]);
   });
 });

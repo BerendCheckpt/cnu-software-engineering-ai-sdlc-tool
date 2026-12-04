@@ -2,6 +2,7 @@ import type { ISkillWriter } from "../../../ports/interfaces/migration/ISkillWri
 import type { SkillContent } from "../../../ports/interfaces/migration/SkillContent.js";
 import { escapeTableCell } from "../../../shared/helpers/markdown/escapeTableCell.js";
 import { shortSha } from "../../../shared/helpers/text/shortSha.js";
+import { QUALITY_DONE } from "../../../shared/constants/quality/QUALITY_DONE.js";
 import { SAMPLE_RULE } from "../../constants/reporting/SAMPLE_RULE.js";
 
 /** A fixed template for crystallized migration skills, so every skill reads the same and costs no model tokens. */
@@ -35,6 +36,8 @@ export class MarkdownSkillWriter implements ISkillWriter {
       ...c.docs.map((d) => `- \`${d.id}\` (${d.framework} ${d.version}): ${d.url}`),
       "",
       "## Done when",
+      "",
+      ...QUALITY_DONE,
       "",
       "Every gate that passed before the migration passes after it, with the same tests: run `aisdlc eval` on the",
       "migrated solution. These were the results when this skill was made:",

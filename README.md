@@ -38,8 +38,8 @@ npm run lint
 npm test
 ```
 
-Zero tolerance: a change is done only when `npm run lint` reports no problem, every test passes and the SonarQube
-quality gate passes with no open issue or hotspot to review.
+Zero tolerance for aisdlc itself: a change is done only when `npm run lint` reports no problem, every test passes and
+the SonarQube quality gate passes with no open issue or hotspot to review.
 
 The gates run in Debian runner images that are built locally once:
 
@@ -56,9 +56,9 @@ docker build -t aisdlc/dotnet-sonar:1 config/runners/dotnet-sonar
 docker build -t aisdlc/python:1 config/runners/python
 ```
 
-Check a repository with zero tolerance: the linters first (Roslyn with the All rules, ESLint with typescript-eslint,
-ruff and mypy), then SonarQube ([ADR 0014](docs/adr/0014-zero-tolerance-linters-first.md)). The exit code is 1 while
-anything but INFO is open:
+Check a repository: the linters first (Roslyn with the All rules, ESLint with typescript-eslint, ruff and mypy), then
+SonarQube ([ADR 0014](docs/adr/0014-zero-tolerance-linters-first.md)). BLOCKER and HIGH always block, MEDIUM and LOW
+unless you pass `--severity medium|high`, INFO never. The exit code is 1 while anything that blocks is open:
 
 ```bash
 aisdlc quality check

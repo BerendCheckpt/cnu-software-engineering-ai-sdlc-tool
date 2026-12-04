@@ -58,6 +58,7 @@ export class AnalyzeRepository {
 
     const run = CleanupRun.start({ id, repository, workspace, branch, baseBranch, baseline, level });
     run.moveTo("accepted");
+    // The engineer's level: BLOCKER and HIGH always, MEDIUM and LOW unless left out, INFO never (ADR 0014).
     const batches = this.planner.plan(id, baseline.findings.filter((f) => isRequired(f, level)));
     await this.store.saveRun(run);
     for (const batch of batches) await this.store.saveBatch(batch);

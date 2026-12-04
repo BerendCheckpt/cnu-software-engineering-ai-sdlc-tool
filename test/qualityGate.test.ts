@@ -91,12 +91,23 @@ describe("the quality policy gates SonarQube and linter findings", () => {
     }
   });
 
-  it("still lets a config file loosen the policy", () => {
+  it("lets a config file leave MEDIUM and LOW out, but never BLOCKER or HIGH, and never counts INFO", () => {
     const file = path.join(tempDir(), "quality.yaml");
-    writeFileSync(file, "sonar:\n  blockingSeverities: [BLOCKER]\n  reportedSeverities: [HIGH]\n  maxFixAttempts: 1\n");
+    writeFileSync(file, "sonar:\n  blockingSeverities: [blocker, High]\n  reportedSeverities: [MEDIUM]\n  maxFixAttempts: 1\n");
     const policy = loadQualityPolicy(file);
-    expect([policy.maxFixAttempts, policy.blocking([finding("HIGH")]).length, policy.reported([finding("HIGH")]).length])
-      .toEqual([1, 0, 1]);
+    const findings = ["BLOCKER", "HIGH", "MEDIUM", "LOW"].map((s) => finding(s, "eslint"));
+    expect([policy.maxFixAttempts, policy.blocking(findings).map((f) => f.severity), policy.reported(findings).map((f) => f.severity)])
+      .toEqual([1, ["BLOCKER", "HIGH"], ["MEDIUM"]]);
+
+    for (const [sonar, error] of [
+      ["blockingSeverities: [BLOCKER]\n  reportedSeverities: [HIGH]", /must include BLOCKER and HIGH/],
+      ["blockingSeverities: [HIGH, MEDIUM, LOW]", /must include BLOCKER and HIGH/],
+      ["blockingSeverities: [BLOCKER, HIGH, INFO]", /INFO never blocks/],
+      ["reportedSeverities: [info]", /INFO is always ignored/],
+    ] as const) {
+      writeFileSync(file, `sonar:\n  ${sonar}\n`);
+      expect(() => loadQualityPolicy(file), sonar).toThrow(error);
+    }
   });
 });
 
@@ -131,6 +142,22 @@ describe("QualityGate", () => {
     expect([verdict.passed, verdict.limitations]).toEqual([false, ["hotspots: no permission"]]);
     expect(verdict.limitations).not.toBe(limitations);
   });
+
+  it("lets the engineer's level leave a MEDIUM finding out, but never a HIGH one", () => {
+    const medium = finding("MEDIUM", "roslyn");
+    const high = finding("HIGH", "eslint");
+    expect(gate.evaluate([ran("lint"), ran("sonar", [medium])], [], "high")).toMatchObject({ passed: true, blocking: [] });
+    expect(gate.evaluate([ran("lint"), ran("sonar", [medium])], [])).toMatchObject({ passed: false, blocking: [medium] });
+    expect(gate.evaluate([ran("lint"), ran("sonar", [medium])], [], "medium")).toMatchObject({ passed: false, blocking: [medium] });
+    expect(gate.evaluate([ran("lint"), ran("sonar", [high])], [], "high")).toMatchObject({ passed: false, blocking: [high] });
+  });
+
+  it("leaves LOW out at level medium, and still fails closed at any level", () => {
+    const low = finding("LOW", "ruff");
+    expect(gate.evaluate([ran("lint"), ran("sonar", [low])], [], "medium").passed).toBe(true);
+    expect(gate.evaluate([ran("lint"), { stage: "sonar", ran: false, findings: [] }], [], "high").passed).toBe(false);
+    expect(gate.evaluate([ran("lint"), ran("sonar")], ["hotspots: no permission"], "high").passed).toBe(false);
+  });
 });
 
 describe("StagedFindingSource", () => {
@@ -148,6 +175,17 @@ describe("StagedFindingSource", () => {
       { stage: "sonar", ran: false, findings: [] },
     ]);
     expect(staged.limitations()).toEqual(["eslint: none"]);
+  });
+
+  it("lets SonarQube run after lint findings that do not block, and returns the findings of every stage", async () => {
+    const mypy = new FakeSource("mypy", [finding("INFO", "mypy"), finding("MEDIUM", "mypy")], [], true);
+    const sonar = new FakeSource("sonar", [finding("LOW")], []);
+    const blocksAtHigh = (f: Finding) => f.severity === "HIGH" || f.severity === "BLOCKER";
+    const staged = new StagedFindingSource([{ name: "lint", sources: [mypy] }, { name: "sonar", sources: [sonar] }], blocksAtHigh);
+
+    expect((await staged.collect(workspace)).map((f) => `${f.source}:${f.severity}`)).toEqual(["mypy:INFO", "mypy:MEDIUM", "sonar:LOW"]);
+    expect(sonar.calls).toBe(1);
+    expect(staged.report().map((r) => [r.stage, r.ran])).toEqual([["lint", true], ["sonar", true]]);
   });
 
   it("runs SonarQube once the linters are clean, and skips linters that do not apply", async () => {
@@ -226,7 +264,8 @@ describe("ContainerQualityRunFactory", () => {
 
   it("deletes no SonarQube project when the sonar stage did not run", async () => {
     const { urls, client } = sonarServer();
-    const run = new ContainerQualityRunFactory({ offline: runner, online: runner, scanner: runner }, client, profiles).forRun("abc");
+    const run = new ContainerQualityRunFactory({ offline: runner, online: runner, scanner: runner }, client, profiles)
+      .forRun("abc", () => true);
     const workspace = tempDir();
     writeFileSync(path.join(workspace, "package.json"), "{}");
     expect((await run.source.collect(workspace)).map((f) => f.rule)).toEqual(["aisdlc/eslint-packages-missing"]);
@@ -236,7 +275,8 @@ describe("ContainerQualityRunFactory", () => {
 
   it("deletes the run's own project after a scan", async () => {
     const { urls, client } = sonarServer();
-    const run = new ContainerQualityRunFactory({ offline: runner, online: runner, scanner: runner }, client, profiles).forRun("abc");
+    const run = new ContainerQualityRunFactory({ offline: runner, online: runner, scanner: runner }, client, profiles)
+      .forRun("abc", () => true);
     expect(await run.source.collect(tempDir())).toEqual([]);
     expect(run.source.report().map((r) => r.ran)).toEqual([true, true]);
     expect(await run.release()).toBeUndefined();
@@ -457,17 +497,17 @@ describe("aisdlc quality check", () => {
     repo = gitRepo(tempDir(), "shop", { "src/a.ts": "export const a = 1;\n" });
   });
 
-  const appWith = (findings: Finding[]) => {
+  const appWith = (findings: Finding[], sonarFindings: Finding[] = []) => {
     const seen: string[] = [];
     const qualityRuns: IQualityRunFactory = {
-      forRun: () => ({
+      forRun: (_id, blocks) => ({
         source: new StagedFindingSource([
           { name: "lint", sources: [{ name: "eslint", collect: (workspace) => {
             seen.push(readFileSync(path.join(workspace, "src", "a.ts"), "utf8"));
             return Promise.resolve(findings);
           } }] },
-          { name: "sonar", sources: [new FakeSource("sonar")] },
-        ]),
+          { name: "sonar", sources: [new FakeSource("sonar", sonarFindings)] },
+        ], blocks),
         release: () => Promise.resolve(undefined),
       }),
     };
@@ -501,6 +541,38 @@ describe("aisdlc quality check", () => {
     expect(result.exitCode).toBe(1);
     expect(result.text).toContain("Quality gate: FAILED");
     expect(result.text).toContain("sonar: not run");
+  });
+
+  it("with --severity high, passes when only a MEDIUM SonarQube finding is open", async () => {
+    const { app: target } = appWith([], [finding("MEDIUM")]);
+    const result = await run(target, ["quality", "check", repo, "--severity", "high"]);
+    expect(result.exitCode).toBe(0);
+    expect(result.text).toContain("Quality gate: PASSED");
+  });
+
+  it("without --severity, fails on that MEDIUM SonarQube finding", async () => {
+    const { app: target } = appWith([], [finding("MEDIUM")]);
+    expect((await run(target, ["quality", "check", repo])).exitCode).toBe(1);
+  });
+
+  it("with --severity high, passes when only a MEDIUM linter finding is open", async () => {
+    // The level leaves the MEDIUM finding out, so it must not stop SonarQube from running either.
+    const { app: target } = appWith([finding("MEDIUM", "eslint")]);
+    const result = await run(target, ["quality", "check", repo, "--severity", "high"]);
+    expect(result.text).not.toContain("sonar: not run");
+    expect(result.exitCode).toBe(0);
+  });
+
+  it("with --severity high, exits 1 when a HIGH finding is open", async () => {
+    const { app: target } = appWith([], [finding("HIGH", "sonar", "src/a.ts", "S2068")]);
+    const result = await run(target, ["quality", "check", repo, "--severity", "high"]);
+    expect(result.exitCode).toBe(1);
+    expect(result.text).toContain("Quality gate: FAILED");
+  });
+
+  it("refuses an unknown --severity", async () => {
+    const { app: target } = appWith([]);
+    await expect(run(target, ["quality", "check", repo, "--severity", "low"])).rejects.toThrow(/Unknown severity level low/);
   });
 
   it("explains its usage for an unknown action", async () => {

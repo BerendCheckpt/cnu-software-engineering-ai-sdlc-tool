@@ -47,6 +47,12 @@ its download (`aisdlc docs request <id>`); never migrate without it.
 
 ## Done when
 
+- `aisdlc quality check` says `Quality gate: PASSED`: the linters (with the aisdlc profiles), then SonarQube.
+  BLOCKER and HIGH always block, MEDIUM and LOW unless the engineer chose `--severity medium|high`, INFO never;
+  no suppressions added.
+- Every test passes, with no fewer tests than before.
+- Only then commit, and only then open a pull request.
+
 Every gate that passed before the migration passes after it, with the same tests: run `aisdlc eval` on the
 migrated solution. These were the results when this skill was made:
 

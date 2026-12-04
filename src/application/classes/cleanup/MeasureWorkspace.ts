@@ -5,17 +5,24 @@ import type { GateSnapshot } from "../../../domain/interfaces/cleanup/GateSnapsh
 import type { Snapshot } from "../../../domain/interfaces/cleanup/Snapshot.js";
 import type { ICleanupGateFactory } from "../../../ports/interfaces/cleanup/ICleanupGateFactory.js";
 import type { IDependencyRestorer } from "../../../ports/interfaces/cleanup/IDependencyRestorer.js";
+import { isLinter } from "../../../ports/helpers/quality/isLinter.js";
 import type { IProgress } from "../../../ports/interfaces/progress/IProgress.js";
+import type { IProfileSource } from "../../../ports/interfaces/quality/IProfileSource.js";
 import { AISDLC_DIR } from "../../../shared/constants/workspace/AISDLC_DIR.js";
 import { errorMessage } from "../../../shared/helpers/errors/errorMessage.js";
 import { runGates } from "../../helpers/evaluation/runGates.js";
+import { installProfiles } from "../../helpers/quality/installProfiles.js";
 
-/** Restores packages, runs every gate in parallel, then collects findings. No model involved. */
+/**
+ * Restores packages, runs every gate in parallel, then collects findings: the linters with the aisdlc profiles and
+ * SonarQube's, together (ADR 0014). No model involved.
+ */
 export class MeasureWorkspace {
   constructor(
     private readonly restorer: IDependencyRestorer,
     private readonly gates: ICleanupGateFactory,
     private readonly progress: IProgress,
+    private readonly profiles: IProfileSource,
   ) {}
 
   async execute(runId: string, workspace: string): Promise<Snapshot> {
@@ -23,7 +30,11 @@ export class MeasureWorkspace {
     this.progress.emit("restore packages", "started");
     await this.restorer.restore(workspace);
     this.progress.emit("restore packages", "done");
-    const { evaluators, findingSources } = this.gates.forRun(runId);
+    // The linters always run with the aisdlc profiles (ADR 0014); .aisdlc is never committed.
+    installProfiles(workspace, this.profiles);
+    const gates = this.gates.forRun(runId);
+    const { evaluators } = gates;
+    const findingSources = gates.findingSources.filter((s) => !isLinter(s) || s.appliesTo(workspace));
     // Findings are read after the gates, because the SonarQube issues come from the scan the gates just ran.
     this.progress.emit("gates", "started", evaluators.map((e) => e.kind).join(", ") || "none");
     const results = await runGates(evaluators, workspace);
@@ -41,7 +52,12 @@ export class MeasureWorkspace {
     }));
     const limitations = findingSources.flatMap((s) => s.limitations?.() ?? []);
     this.progress.emit("findings", "done", `${String(findings.flat().length)} open`);
-    return { gates: results.map(toGateSnapshot), findings: findings.flat(), ...(limitations.length ? { limitations } : {}) };
+    return {
+      gates: results.map(toGateSnapshot),
+      findings: findings.flat(),
+      ...(limitations.length ? { limitations } : {}),
+      sources: findingSources.map((s) => s.name),
+    };
   }
 }
 

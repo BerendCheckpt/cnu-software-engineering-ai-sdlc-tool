@@ -1,9 +1,11 @@
 import path from "node:path";
 import type { ProfileChange } from "../../../application/interfaces/quality/ProfileChange.js";
+import { parseCleanupLevel } from "../../../domain/helpers/cleanup/parseCleanupLevel.js";
 import { QualityRenderer } from "../../classes/render/QualityRenderer.js";
 import type { CliCommand } from "../../interfaces/cli/CliCommand.js";
 
-const USAGE = "quality check [<folder>] | quality profile diff [<folder>] | quality profile apply [<folder>]";
+const USAGE = "quality check [<folder>] [--severity verbose|medium|high] | quality profile diff [<folder>] | " +
+  "quality profile apply [<folder>]";
 
 const renderer = new QualityRenderer();
 
@@ -30,7 +32,8 @@ export const QUALITY_COMMANDS: CliCommand[] = [
     run: async (app, args) => {
       const [action, ...rest] = args.positionals;
       if (action === "check") {
-        const result = await app.qualityCheck.execute(path.resolve(rest[0] ?? process.cwd()));
+        const result = await app.qualityCheck.execute(path.resolve(rest[0] ?? process.cwd()),
+          parseCleanupLevel(args.options.severity));
         return { text: renderer.result(result), exitCode: result.verdict.passed ? 0 : 1 };
       }
       if (action === "profile" && (rest[0] === "diff" || rest[0] === "apply")) {

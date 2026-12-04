@@ -1,13 +1,17 @@
-# What "done" means (ADR 0010, zero tolerance since ADR 0014). Every task that is checked, a solution's `eval`, a
-# clean-up batch's `check` and `aisdlc quality check`, is judged by these rules. They apply to SonarQube's findings
-# and to the linters' (Roslyn, ESLint, ruff, mypy). Severities are SonarQube's impact severities: BLOCKER, HIGH,
-# MEDIUM, LOW, INFO. Older severities are mapped: CRITICAL is HIGH, MAJOR is MEDIUM, MINOR is LOW. ESLint and ruff
-# findings are always HIGH. INFO is the only level that never blocks, for any tool.
+# What "done" means (ADR 0010, ADR 0014). Every task that is checked, a solution's `eval`, a clean-up batch's
+# `check` and `aisdlc quality check`, is judged by these rules. They apply to SonarQube's findings and to the
+# linters' (Roslyn, ESLint, ruff, mypy, the profile check). Severities are SonarQube's impact severities: BLOCKER,
+# HIGH, MEDIUM, LOW, INFO. Older severities are mapped: CRITICAL is HIGH, MAJOR is MEDIUM, MINOR is LOW. ESLint and
+# ruff findings are always HIGH.
+#
+# INFO is always ignored. BLOCKER and HIGH always block (zero tolerance); aisdlc refuses a file without them.
+# MEDIUM and LOW block by default; an engineer may leave them out here, or per run with
+# `--severity medium|high` on `cleanup analyze` and `quality check`.
 
 sonar:
   # A task is not done while an open finding has one of these severities, including findings that were there before.
   blockingSeverities: [BLOCKER, HIGH, MEDIUM, LOW]
-  # Shown to the model to fix and listed in the reports, but they never fail a check. Empty: nothing is optional.
+  # Shown to the model to fix and listed in the reports, but they never fail a check.
   reportedSeverities: []
   # Fix attempts after the first failed check. One more failure escalates the task to a human as a GitHub issue.
   maxFixAttempts: 3

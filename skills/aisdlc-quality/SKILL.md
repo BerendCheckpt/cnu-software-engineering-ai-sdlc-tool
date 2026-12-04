@@ -5,8 +5,8 @@ description: Zero-tolerance code analysis before anything is committed: linters 
 
 # aisdlc quality
 
-`aisdlc quality check` judges the working tree as it is now, uncommitted changes included, with zero tolerance:
-every finding blocks except INFO, from any tool. It never changes the repository: it copies the tracked and new,
+`aisdlc quality check` judges the working tree as it is now, uncommitted changes included. BLOCKER and HIGH always
+block (zero tolerance); MEDIUM and LOW block unless the engineer chose to leave them out; INFO is always ignored. It never changes the repository: it copies the tracked and new,
 not-ignored files to a throw-away folder, restores packages there in a container, and runs every tool in a container.
 
 Run commands as `node "$AISDLC_HOME/dist/adapters/cli/main.js" <command>` (or `aisdlc <command>` when it is linked).
@@ -14,7 +14,8 @@ Run commands as `node "$AISDLC_HOME/dist/adapters/cli/main.js" <command>` (or `a
 ## The check
 
 1. `aisdlc quality check [<folder>]` (the current folder by default). The exit code is 0 when the gate passed, 1
-   when it failed.
+   when it failed. Only the engineer decides to leave MEDIUM or LOW out (`--severity medium|high`); never choose
+   that yourself.
 2. Read the output from the top:
    - `Quality gate: PASSED` — nothing blocks. Committing and opening a pull request are allowed, once the tests pass.
    - `Quality gate: FAILED` — each line is `SEVERITY tool file:line [rule] message`. At most 60 findings are shown,
@@ -59,6 +60,6 @@ developers. To make a repository's own config, IDE and local runs match:
 | 1. lint | ruff (via uv) | the profile (every rule), `# noqa` ignored; every diagnostic blocks |
 | 1. lint | mypy (via uv) | the profile (strict), with the packages from `uv.lock` |
 | 1. lint | profile check | lowered severities, `<NoWarn>`, `#pragma warning disable`, `[SuppressMessage]`, `# type: ignore` |
-| 2. sonar | SonarQube scanner | runs only after stage 1 is clean; every issue and hotspot to review blocks except INFO |
+| 2. sonar | SonarQube scanner | runs only after stage 1 is clean; issues and hotspots block like the linters' (INFO never) |
 
 Repository-level checks (Dependabot, GitHub code scanning) are outside this skill.

@@ -17,7 +17,7 @@ import { PostgresSolutionStore } from "../src/infrastructure/classes/postgres/Po
 import type { IEvaluator } from "../src/ports/interfaces/evaluation/IEvaluator.js";
 import type { IProcessRunner } from "../src/ports/interfaces/process/IProcessRunner.js";
 import type { ProcessResult } from "../src/ports/interfaces/process/ProcessResult.js";
-import { defined, fixLoopFor, gitRepo, mirrorWithRemote, tempDir, testDatabase } from "./helpers.js";
+import { defined, fixLoopFor, gitRepo, mirrorWithRemote, shippedProfiles, tempDir, testDatabase } from "./helpers.js";
 
 /** Records calls and writes what the real tool would have written. */
 class FakeRunner implements IProcessRunner {
@@ -61,8 +61,8 @@ describe("RunEvaluations", () => {
   afterEach(async () => { await db.close(); });
 
   const evaluate = async (evaluators: IEvaluator[], id: string) =>
-    (await new RunEvaluations(work, store, () => ({ evaluators, findingSources: [] }), ON_HOST, fixLoopFor({ db }), mirrorWithRemote())
-      .execute(id, "shop")).results;
+    (await new RunEvaluations(work, store, () => ({ evaluators, findingSources: [] }), ON_HOST, fixLoopFor({ db }), mirrorWithRemote(),
+      shippedProfiles()).execute(id, "shop")).results;
 
   it("runs the gates in parallel and marks a passing draft as evaluated", async () => {
     const solution = await new ProposeSolution(store).execute("add endpoint", "Endpoint", "");

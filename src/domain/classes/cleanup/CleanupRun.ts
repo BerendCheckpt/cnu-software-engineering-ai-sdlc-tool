@@ -1,4 +1,5 @@
 import { isRequired } from "../../helpers/cleanup/isRequired.js";
+import { normalizeSeverity } from "../../helpers/quality/normalizeSeverity.js";
 import type { Finding } from "../../interfaces/cleanup/Finding.js";
 import type { RunProps } from "../../interfaces/cleanup/RunProps.js";
 import type { Snapshot } from "../../interfaces/cleanup/Snapshot.js";
@@ -40,8 +41,13 @@ export class CleanupRun {
   get pullRequest(): string | undefined { return this.props.pullRequest; }
   get level(): CleanupLevel { return this.props.level ?? "verbose"; }
   get ci(): CiState | undefined { return this.props.ci?.state; }
-  /** SonarQube findings below the run's level: never planned, left in SonarQube and counted in the PR. */
-  get leftForLater(): Finding[] { return this.props.reference.findings.filter((f) => !isRequired(f, this.level)); }
+  /**
+   * MEDIUM and LOW findings the engineer's level leaves out (ADR 0014): never planned, never blocking, left in
+   * SonarQube and counted in the PR. INFO is always ignored, so it is not listed either.
+   */
+  get leftForLater(): Finding[] {
+    return this.props.reference.findings.filter((f) => !isRequired(f, this.level) && normalizeSeverity(f.severity) !== "INFO");
+  }
 
   moveTo(next: RunState): void {
     if (this.props.state === next) return;

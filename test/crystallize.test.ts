@@ -4,7 +4,10 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { App } from "../src/adapters/types/composition/App.js";
 import { appPaths, createApp } from "../src/adapters/composition.js";
 import { EvaluationResult } from "../src/domain/classes/evaluation/EvaluationResult.js";
+import { Solution } from "../src/domain/classes/solution/Solution.js";
 import { SAMPLE_RULE } from "../src/infrastructure/constants/reporting/SAMPLE_RULE.js";
+import { MarkdownSkillWriter } from "../src/infrastructure/classes/reporting/MarkdownSkillWriter.js";
+import { QUALITY_DONE } from "../src/shared/constants/quality/QUALITY_DONE.js";
 import { defined, gitRepo, tempDir, testDatabase } from "./helpers.js";
 
 describe("crystallized migration skills", () => {
@@ -14,6 +17,32 @@ describe("crystallized migration skills", () => {
       const text = readFileSync(path.join(root, skill, "SKILL.md"), "utf8").replaceAll("\r\n", "\n");
       expect(text, skill).toContain(SAMPLE_RULE.join("\n"));
     }
+  });
+
+  it("each say when a migration is done in the template's zero-tolerance words (ADR 0014)", () => {
+    const root = path.resolve("skills", "migrations");
+    const skills = readdirSync(root);
+    expect(skills).toEqual(expect.arrayContaining(["angular20-to-angular22", "net9-to-net10"]));
+    for (const skill of skills) {
+      const text = readFileSync(path.join(root, skill, "SKILL.md"), "utf8").replaceAll("\r\n", "\n");
+      expect(text, skill).toContain(defined(QUALITY_DONE[0]));
+      expect(text, skill).toContain(["## Done when", "", ...QUALITY_DONE, ""].join("\n"));
+    }
+  });
+});
+
+describe("MarkdownSkillWriter", () => {
+  it("puts the zero-tolerance criterion first under Done when, before the gate table", () => {
+    const text = new MarkdownSkillWriter().render({
+      path: { from: "net9", to: "net10", sourceDocs: ["dotnet-9-compat"], targetDocs: ["dotnet-10-compat"] },
+      solution: Solution.propose("migrate", "Counter on .NET 10", ""),
+      steps: "1. Set `<TargetFramework>` to `net10.0`.",
+      docs: [],
+      evaluations: [new EvaluationResult("xunit", true, "12/12 passed")],
+      applications: [],
+    });
+    expect(text).toContain(["## Done when", "", ...QUALITY_DONE, "", "Every gate that passed before"].join("\n"));
+    expect(text.indexOf(defined(QUALITY_DONE[0]))).toBeLessThan(text.indexOf("| Gate | Result | Details |"));
   });
 });
 
