@@ -13,6 +13,8 @@ export interface AppPaths {
   quality: string;
   /** The linter profiles developers manage: config/quality/profiles/<language>/ (ADR 0014). */
   profiles: string;
+  /** The proof files developers maintain, imported with a person's approval (ADR 0015). */
+  proofs: string;
   runners: string;
   /** The interactive session's command history. */
   history: string;

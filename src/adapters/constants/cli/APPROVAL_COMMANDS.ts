@@ -33,6 +33,10 @@ export const APPROVAL_COMMANDS: CliCommand[] = [
           return `Mirrored as ${await app.mirrorRepository.execute(approval.id)}.`;
         case "crystallize":
           return `Crystallized: ${await app.crystallizeMigration.execute(approval)}`;
+        case "proof": {
+          const approved = await app.approveProofs.execute(approval);
+          return `Approved ${approved.map((p) => `${p.id} v${String(p.version)}`).join(", ")}.`;
+        }
         default:
           return renderer.approval(approval);
       }

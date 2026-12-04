@@ -28,6 +28,11 @@ import { WriteReport } from "../application/classes/evaluation/WriteReport.js";
 import { CrystallizeFolders } from "../application/classes/migration/CrystallizeFolders.js";
 import { CrystallizeMigration } from "../application/classes/migration/CrystallizeMigration.js";
 import { PlanMigration } from "../application/classes/migration/PlanMigration.js";
+import { ApproveProofs } from "../application/classes/proof/ApproveProofs.js";
+import { CrystallizeProof } from "../application/classes/proof/CrystallizeProof.js";
+import { DeprecateProof } from "../application/classes/proof/DeprecateProof.js";
+import { ImportProofs } from "../application/classes/proof/ImportProofs.js";
+import { ProofProposer } from "../application/classes/proof/ProofProposer.js";
 import { RequestCrystallization } from "../application/classes/migration/RequestCrystallization.js";
 import { ApplyProfiles } from "../application/classes/quality/ApplyProfiles.js";
 import { RunQualityCheck } from "../application/classes/quality/RunQualityCheck.js";
@@ -77,6 +82,9 @@ import { MarkdownReportWriter } from "../infrastructure/classes/reporting/Markdo
 import { MarkdownSkillWriter } from "../infrastructure/classes/reporting/MarkdownSkillWriter.js";
 import { EnvFileSettings } from "../infrastructure/classes/config/EnvFileSettings.js";
 import { DockerPostgresServer } from "../infrastructure/classes/postgres/DockerPostgresServer.js";
+import { BrotliCodec } from "../infrastructure/classes/encoding/BrotliCodec.js";
+import { MarkdownProofReader } from "../infrastructure/classes/proof/MarkdownProofReader.js";
+import { PostgresProofStore } from "../infrastructure/classes/postgres/PostgresProofStore.js";
 import { PostgresApprovalStore } from "../infrastructure/classes/postgres/PostgresApprovalStore.js";
 import { PostgresCleanupStore } from "../infrastructure/classes/postgres/PostgresCleanupStore.js";
 import { PostgresDatabase } from "../infrastructure/classes/postgres/PostgresDatabase.js";
@@ -110,6 +118,7 @@ export function appPaths(home = process.env.AISDLC_HOME ?? PACKAGE_ROOT): AppPat
     noise: path.join(home, "config", "noise.yaml"),
     quality: path.join(home, "config", "quality.yaml"),
     profiles: path.join(home, "config", "quality", "profiles"),
+    proofs: path.join(home, "knowledge", "proofs"),
     runners: path.join(home, "config", "runners.yaml"),
     history: path.join(home, "work", "shell-history.txt"),
     sessions: path.join(home, "work", "sessions"),
@@ -161,6 +170,9 @@ export function createApp(paths: AppPaths = appPaths(), options: AppOptions = {}
   const archive = new FileDocArchive(paths.docs);
   const chunker = new MarkdownChunker(noise.boilerplateHeadings);
   const crystallizeFolders = new CrystallizeFolders(paths.work, paths.migrationSkills);
+  // Good-practice proofs (ADR 0015): bodies Brotli-encoded at rest, every version approved by a person.
+  const proofs = new PostgresProofStore(db, new BrotliCodec());
+  const proofProposer = new ProofProposer(proofs, requestApproval);
 
   return {
     paths,
@@ -192,6 +204,11 @@ export function createApp(paths: AppPaths = appPaths(), options: AppOptions = {}
     requestCrystallization: new RequestCrystallization(crystallizeFolders, solutions, migrations, sources,
       new MarkdownSkillWriter(), requestApproval),
     crystallizeMigration: new CrystallizeMigration(crystallizeFolders, approvals, solutions),
+    proofs,
+    importProofs: new ImportProofs(new MarkdownProofReader(), proofProposer),
+    crystallizeProof: new CrystallizeProof(solutions, proofProposer),
+    approveProofs: new ApproveProofs(approvals, proofs),
+    deprecateProof: new DeprecateProof(proofs),
     cleanup,
     progress,
     sessionLog,

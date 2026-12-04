@@ -4,6 +4,7 @@ import { CLEANUP_COMMANDS } from "./CLEANUP_COMMANDS.js";
 import { DB_COMMANDS } from "./DB_COMMANDS.js";
 import { DOCS_COMMANDS } from "./DOCS_COMMANDS.js";
 import { MIGRATION_COMMANDS } from "./MIGRATION_COMMANDS.js";
+import { PROOF_COMMANDS } from "./PROOF_COMMANDS.js";
 import { QUALITY_COMMANDS } from "./QUALITY_COMMANDS.js";
 import { REPO_COMMANDS } from "./REPO_COMMANDS.js";
 import { SOLUTION_COMMANDS } from "./SOLUTION_COMMANDS.js";
@@ -17,5 +18,6 @@ export const COMMANDS: CliCommand[] = [
   ...CLEANUP_COMMANDS,
   ...MIGRATION_COMMANDS,
   ...QUALITY_COMMANDS,
+  ...PROOF_COMMANDS,
   ...DB_COMMANDS,
 ];
