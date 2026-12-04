@@ -14,6 +14,12 @@ import { usage } from "./usage.js";
 /** Decisions a person makes. They need an interactive terminal, which a model's tool call does not have. */
 const HUMAN_DECISIONS = new Set(["approve", "deny", "reopen"]);
 
+/** Subcommands that are human decisions, for commands that are otherwise open to a model. */
+const HUMAN_SUBCOMMANDS: Record<string, readonly string[]> = { proof: ["deprecate"] };
+
+const isHumanDecision = (command: string, args: ParsedArgs) =>
+  HUMAN_DECISIONS.has(command) || (HUMAN_SUBCOMMANDS[command] ?? []).includes(args.positionals[0] ?? "");
+
 /**
  * Runs one parsed command. A human decision is refused without a person to ask, and asks y/N with one. With `cwd`,
  * a command that needs a repository and names none uses the git repository that folder is in.
@@ -23,8 +29,9 @@ export async function dispatch(
 ): Promise<CommandResult> {
   const handler = COMMANDS.find((c) => c.name === command);
   if (!handler) throw new CommandError(`Unknown command ${command}.\n${usage()}`);
-  if (HUMAN_DECISIONS.has(handler.name)) {
-    if (!ask) throw new CommandError(`${command} needs a person at an interactive terminal. Run it yourself, not through an agent.`);
+  if (isHumanDecision(handler.name, args)) {
+    const decision = HUMAN_DECISIONS.has(command) ? command : `${command} ${args.positionals[0] ?? ""}`;
+    if (!ask) throw new CommandError(`${decision} needs a person at an interactive terminal. Run it yourself, not through an agent.`);
     const answer = await ask(`${command} ${await describe(app, handler.name, args)}? [y/N] `);
     if (answer.trim().toLowerCase() !== "y") throw new CommandError("Nothing was changed.");
   }
@@ -101,6 +108,7 @@ async function pickRepository(app: App, command: string, args: ParsedArgs, cwd: 
 async function describe(app: App, command: string, args: ParsedArgs): Promise<string> {
   const id = args.positionals[0] ?? "";
   if (command === "reopen") return `solution ${id}: hand it back to the model as a draft`;
+  if (command === "proof") return `deprecate ${args.positionals[1] ?? ""}: ${args.options.reason ?? "(no reason given)"}`;
   const approval = await app.approvals.get(id);
   return approval ? `${approval.kind} ${approval.target}: ${approval.reason}` : id;
 }

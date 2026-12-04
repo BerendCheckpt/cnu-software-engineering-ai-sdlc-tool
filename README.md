@@ -72,6 +72,21 @@ it is missing, for its IDE and local runs:
 aisdlc quality profile apply
 ```
 
+Good-practice proofs are snippets, templates and steps you approved, so a coding agent copies them instead of
+inventing ([ADR 0015](docs/adr/0015-good-practice-proofs.md)). Developers maintain them as Markdown files in
+`knowledge/proofs/`. Import them, review each draft, then approve the one approval that covers them, yourself at a
+terminal:
+
+```bash
+aisdlc proof import
+aisdlc proof show repository-ef-core
+aisdlc approve <approval id>
+```
+
+A changed file becomes a new version; the approved one stays in use until you approve the change. `aisdlc proof
+crystallize <solution> --id <id> --title <title> --language <language>` keeps an accepted solution's change as a
+proof, and `aisdlc proof deprecate <id> --reason <text>` retires one.
+
 The knowledge store is PostgreSQL 19 in a container ([ADR 0016](docs/adr/0016-postgresql-knowledge-store.md)).
 Start it once; it keeps running across restarts. The first time it writes `AISDLC_DATABASE_URL` to `.env`:
 
@@ -163,7 +178,7 @@ there are uncommitted changes that the copy does not contain. A clean-up's push 
 | `src/domain` | entities and rules, no I/O |
 | `src/ports` | interfaces the use cases depend on |
 | `src/application` | one class per use case |
-| `src/infrastructure` | SQLite (FTS5), docs fetcher, git mirror, evaluators, report writer |
+| `src/infrastructure` | PostgreSQL stores, docs fetcher, git mirror, evaluators, linters, report writer |
 | `src/adapters` | composition root, CLI, MCP server, front door |
 | `test` | Vitest unit and adapter tests; coverage as lcov for SonarQube |
 
