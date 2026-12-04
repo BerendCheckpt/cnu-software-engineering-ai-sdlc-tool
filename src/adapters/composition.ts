@@ -28,6 +28,8 @@ import { WriteReport } from "../application/classes/evaluation/WriteReport.js";
 import { CrystallizeFolders } from "../application/classes/migration/CrystallizeFolders.js";
 import { CrystallizeMigration } from "../application/classes/migration/CrystallizeMigration.js";
 import { PlanMigration } from "../application/classes/migration/PlanMigration.js";
+import { CheckPlan } from "../application/classes/plan/CheckPlan.js";
+import { FindProofs } from "../application/classes/proof/FindProofs.js";
 import { ApproveProofs } from "../application/classes/proof/ApproveProofs.js";
 import { CrystallizeProof } from "../application/classes/proof/CrystallizeProof.js";
 import { DeprecateProof } from "../application/classes/proof/DeprecateProof.js";
@@ -82,6 +84,10 @@ import { MarkdownReportWriter } from "../infrastructure/classes/reporting/Markdo
 import { MarkdownSkillWriter } from "../infrastructure/classes/reporting/MarkdownSkillWriter.js";
 import { EnvFileSettings } from "../infrastructure/classes/config/EnvFileSettings.js";
 import { DockerPostgresServer } from "../infrastructure/classes/postgres/DockerPostgresServer.js";
+import { TextNormalizer } from "../domain/classes/knowledge/TextNormalizer.js";
+import { PlanParser } from "../domain/classes/plan/PlanParser.js";
+import { ProofMatcher } from "../domain/classes/proof/ProofMatcher.js";
+import { PROOF_THRESHOLDS } from "../domain/constants/proof/PROOF_THRESHOLDS.js";
 import { BrotliCodec } from "../infrastructure/classes/encoding/BrotliCodec.js";
 import { MarkdownProofReader } from "../infrastructure/classes/proof/MarkdownProofReader.js";
 import { PostgresProofStore } from "../infrastructure/classes/postgres/PostgresProofStore.js";
@@ -141,6 +147,10 @@ export function createApp(paths: AppPaths = appPaths(), options: AppOptions = {}
   const mirror = new GitRepoMirror(paths.mirrors, runner, linkedRepositories);
 
   const lookup = new LookupSolutions(solutions);
+  // Good-practice proofs (ADR 0015): bodies Brotli-encoded at rest, every version approved by a person.
+  const proofs = new PostgresProofStore(db, new BrotliCodec());
+  const normalizer = new TextNormalizer();
+  const findProofs = new FindProofs(proofs, new ProofMatcher(normalizer, PROOF_THRESHOLDS), normalizer);
   const requestApproval = new RequestApproval(approvals);
   const requestDocs = new RequestDocs(sources, docs, requestApproval);
   const parts: CleanupParts = options.cleanup ?? containerParts(paths, runner);
@@ -170,8 +180,6 @@ export function createApp(paths: AppPaths = appPaths(), options: AppOptions = {}
   const archive = new FileDocArchive(paths.docs);
   const chunker = new MarkdownChunker(noise.boilerplateHeadings);
   const crystallizeFolders = new CrystallizeFolders(paths.work, paths.migrationSkills);
-  // Good-practice proofs (ADR 0015): bodies Brotli-encoded at rest, every version approved by a person.
-  const proofs = new PostgresProofStore(db, new BrotliCodec());
   const proofProposer = new ProofProposer(proofs, requestApproval);
 
   return {
@@ -180,7 +188,7 @@ export function createApp(paths: AppPaths = appPaths(), options: AppOptions = {}
     approvals,
     lookup,
     acceptSuggestion: new AcceptSuggestion(solutions),
-    rejectSuggestion: new RejectSuggestion(solutions, lookup),
+    rejectSuggestion: new RejectSuggestion(solutions, lookup, findProofs),
     proposeSolution: new ProposeSolution(solutions),
     acceptSolution: new AcceptSolution(solutions),
     recordApplication: new RecordApplication(solutions),
@@ -209,6 +217,8 @@ export function createApp(paths: AppPaths = appPaths(), options: AppOptions = {}
     crystallizeProof: new CrystallizeProof(solutions, proofProposer),
     approveProofs: new ApproveProofs(approvals, proofs),
     deprecateProof: new DeprecateProof(proofs),
+    findProofs,
+    checkPlan: new CheckPlan(new PlanParser(), findProofs, proofs),
     cleanup,
     progress,
     sessionLog,

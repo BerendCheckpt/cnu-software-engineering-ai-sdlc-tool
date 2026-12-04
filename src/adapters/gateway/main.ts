@@ -14,7 +14,7 @@ if (!upstream) {
 const host = process.env.AISDLC_GATEWAY_HOST ?? "127.0.0.1";
 const port = Number(process.env.AISDLC_GATEWAY_PORT ?? 8091);
 
-const gateway = new ChatGateway(new FrontDoor(app.lookup), upstream);
+const gateway = new ChatGateway(new FrontDoor(app.lookup, app.findProofs), upstream);
 createServer((req, res) => void gateway.handle(req, res)).listen(port, host, () => {
   console.log(`[gateway] listening on http://${host}:${String(port)}, forwarding to ${upstream}`);
 });

@@ -22,7 +22,8 @@ const SUBCOMMANDS: Record<string, string[]> = {
   cleanup: ["analyze", "next", "check", "skip", "status", "finish"],
   repo: ["add", "link", "unlink", "list"],
   use: ["repo", "solution", "run", "session"],
-  proof: ["import", "crystallize", "list", "show", "deprecate"],
+  proof: ["import", "crystallize", "list", "show", "find", "deprecate"],
+  plan: ["check"],
 };
 
 const BUILT_INS = ["help", "use", "context", "exit", "quit"];

@@ -1,5 +1,8 @@
 import { readFileSync } from "node:fs";
+import path from "node:path";
+import { toProofLanguage } from "../../../domain/helpers/proof/toProofLanguage.js";
 import { FrontDoor } from "../../classes/frontdoor/FrontDoor.js";
+import { ProofRenderer } from "../../classes/render/ProofRenderer.js";
 import { TextRenderer } from "../../classes/render/TextRenderer.js";
 import { positional } from "../../helpers/cli/positional.js";
 import { required } from "../../helpers/cli/required.js";
@@ -7,6 +10,7 @@ import { withNote } from "../../helpers/cli/withNote.js";
 import type { CliCommand } from "../../interfaces/cli/CliCommand.js";
 
 const renderer = new TextRenderer();
+const proofRenderer = new ProofRenderer();
 
 /** Finding, proposing, evaluating and accepting solutions. */
 export const SOLUTION_COMMANDS: CliCommand[] = [
@@ -14,7 +18,7 @@ export const SOLUTION_COMMANDS: CliCommand[] = [
     name: "lookup",
     usage: 'lookup "<prompt>"                       find an accepted solution, or get a model brief',
     run: async (app, args) => {
-      const decision = await new FrontDoor(app.lookup).route(positional(args, 0, "prompt"));
+      const decision = await new FrontDoor(app.lookup, app.findProofs).route(positional(args, 0, "prompt"));
       return decision.kind === "suggestion" ? decision.reply : `No confident match. Model session brief:\n${decision.brief}`;
     },
   },
@@ -36,8 +40,15 @@ export const SOLUTION_COMMANDS: CliCommand[] = [
   },
   {
     name: "plan",
-    usage: "plan [--plan <name>]                      show the implementation plan",
+    usage: "plan [--plan <name>] | plan check <file> [--language <language>]   the implementation plan; check a plan " +
+      "against the approved proofs (exit code 1 when a step has no proof)",
     run: async (app, args) => {
+      if (args.positionals[0] === "check") {
+        const file = path.resolve(positional(args, 1, "plan file"));
+        const language = args.options.language ? toProofLanguage(args.options.language) : undefined;
+        const report = await app.checkPlan.execute(readFileSync(file, "utf8"), language);
+        return { text: proofRenderer.check(report), exitCode: report.steps.every((s) => s.match) ? 0 : 1 };
+      }
       const items = await app.plan(args.options.plan ?? "current");
       return items.length ? items.map((s) => `- ${s.id}: ${s.summary}`).join("\n") : "The plan is empty.";
     },
