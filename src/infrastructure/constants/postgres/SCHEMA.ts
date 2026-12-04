@@ -52,6 +52,7 @@ CREATE TABLE IF NOT EXISTS proofs (
   tags text[] NOT NULL, always boolean NOT NULL, body bytea NOT NULL, digest text NOT NULL, state text NOT NULL,
   source_solution_id text REFERENCES solutions(id), created_at text NOT NULL, decided_by text, decided_at text,
   reason text, search tsvector NOT NULL, PRIMARY KEY (id, version));
+ALTER TABLE proofs ADD COLUMN IF NOT EXISTS term_count integer;
 CREATE UNIQUE INDEX IF NOT EXISTS proofs_one_approved ON proofs (id) WHERE state = 'approved';
 CREATE UNIQUE INDEX IF NOT EXISTS proofs_one_draft ON proofs (id) WHERE state = 'draft';
 CREATE INDEX IF NOT EXISTS proofs_search ON proofs USING gin (search);

@@ -2,6 +2,8 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { DomainError } from "../../../domain/classes/errors/DomainError.js";
 import { errorMessage } from "../../../shared/helpers/errors/errorMessage.js";
+import { PROOF_LANGUAGES } from "../../../domain/constants/proof/PROOF_LANGUAGES.js";
+import { ProofRenderer } from "../../classes/render/ProofRenderer.js";
 import { QualityRenderer } from "../../classes/render/QualityRenderer.js";
 import { TextRenderer } from "../../classes/render/TextRenderer.js";
 import type { App } from "../../types/composition/App.js";
@@ -13,17 +15,28 @@ interface ToolResult {
 }
 
 /**
- * The eight tools a model gets (ADR 0002). Descriptions are one line because they are sent with every request.
+ * The tools a model gets (ADR 0002). Descriptions are one line because they are sent with every request.
  * There is deliberately no tool to decide an approval, accept a solution or reopen an escalated one: those are
- * human decisions (ADR 0004, ADR 0010).
+ * human decisions (ADR 0004, ADR 0010), and none to approve or deprecate a proof (ADR 0015).
  */
-export function createMcpServer(app: App, renderer = new TextRenderer(), qualityRenderer = new QualityRenderer()): McpServer {
+export function createMcpServer(app: App, renderer = new TextRenderer(), qualityRenderer = new QualityRenderer(),
+  proofRenderer = new ProofRenderer()): McpServer {
   const server = new McpServer({ name: "aisdlc", version: "0.1.0" });
 
   server.registerTool("find_solutions", {
     description: "Find accepted solutions for a task, with their test results and where they were applied.",
     inputSchema: { prompt: z.string().min(3).max(2000) },
   }, ({ prompt }) => run(async () => renderer.matches((await app.lookup.execute(prompt)).matches)));
+
+  server.registerTool("find_proofs", {
+    description: "Find approved good-practice code and steps to copy or adapt. Returns at most 5, 60 lines each.",
+    inputSchema: { query: z.string().min(3).max(2000), language: z.enum(PROOF_LANGUAGES).optional() },
+  }, ({ query, language }) => run(async () => proofRenderer.found(await app.findProofs.execute(query, language))));
+
+  server.registerTool("check_plan", {
+    description: "Check a numbered Markdown plan against approved proofs before coding: a proof or a GAP per step.",
+    inputSchema: { plan: z.string().min(3).max(50_000), language: z.enum(PROOF_LANGUAGES).optional() },
+  }, ({ plan, language }) => run(async () => proofRenderer.check(await app.checkPlan.execute(plan, language))));
 
   server.registerTool("search_docs", {
     description: "Search the local official documentation. Returns at most 5 sections.",

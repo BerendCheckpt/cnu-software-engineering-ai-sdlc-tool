@@ -5,6 +5,7 @@ import type { Proof } from "../../../domain/classes/proof/Proof.js";
 import { toProofKind } from "../../../domain/helpers/proof/toProofKind.js";
 import { toProofLanguage } from "../../../domain/helpers/proof/toProofLanguage.js";
 import { CommandError } from "../../classes/cli/CommandError.js";
+import { ProofRenderer } from "../../classes/render/ProofRenderer.js";
 import { positional } from "../../helpers/cli/positional.js";
 import { required } from "../../helpers/cli/required.js";
 import type { CliCommand } from "../../interfaces/cli/CliCommand.js";
@@ -12,7 +13,9 @@ import type { CommandResult } from "../../interfaces/cli/CommandResult.js";
 
 const USAGE = "proof import [<folder>] | proof crystallize <solutionId> --id <id> --title <title> --language <language> " +
   "[--kind snippet|template|steps] [--tags a,b] | proof list | proof show <id> [--version <n>] | " +
-  "proof deprecate <id> --reason <text>";
+  "proof deprecate <id> --reason <text> | proof find <text> [--language <language>]";
+
+const renderer = new ProofRenderer();
 
 const line = (p: Proof) =>
   `${p.id} v${String(p.version)} ${p.state} ${p.kind} ${p.language}${p.always ? " always" : ""}: ${p.title}`;
@@ -71,6 +74,9 @@ export const PROOF_COMMANDS: CliCommand[] = [
             args.options.by ?? userInfo().username);
           return retired.map(line).join("\n");
         }
+        case "find":
+          return renderer.found(await app.findProofs.execute(positional(args, 1, "text"),
+            args.options.language ? toProofLanguage(args.options.language) : undefined));
         default:
           throw new CommandError(`Use: ${USAGE}`);
       }
