@@ -12,6 +12,12 @@ migrations:
     targetDocs: [aspnetcore-migrate-9-to-10, dotnet-10-compat]
     tool: "Set <TargetFramework> to net10.0 in each project file, then build and fix what the breaking-change guide lists."
 
+  - from: net10
+    to: net11
+    sourceDocs: [aspnetcore-10, dotnet-10-compat]
+    targetDocs: [aspnetcore-migrate-10-to-11, dotnet-11-compat]
+    tool: "Set <TargetFramework> to net11.0 in each project file, then build and fix what the breaking-change guide lists."
+
   - from: angular20
     to: angular22
     sourceDocs: [angular-20-versions, angular-20-releases, angular-20-testing]
