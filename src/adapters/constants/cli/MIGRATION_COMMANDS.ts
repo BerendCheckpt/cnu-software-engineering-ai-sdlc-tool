@@ -11,7 +11,7 @@ const renderer = new TextRenderer();
 export const MIGRATION_COMMANDS: CliCommand[] = [
   {
     name: "migrate",
-    usage: "migrate --from <net9|angular20|js|ckp-retailerplugin> --to <net10|angular22|ts|cnu-retailerplugin> " +
+    usage: "migrate --from <net9|net10|angular20|js|ckp-retailerplugin> --to <net10|net11|angular22|ts|cnu-retailerplugin> " +
       "--repo <mirror>   initial migration plan, or the agent that does it",
     run: async (app, args) => {
       const repository = required(args, "repo");

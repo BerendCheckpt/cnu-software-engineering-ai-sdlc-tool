@@ -12,6 +12,7 @@ import { NO_NOISE_RULES } from "../src/domain/constants/migration/NO_NOISE_RULES
 import type { NoiseRules } from "../src/domain/interfaces/migration/NoiseRules.js";
 import { QuestionIndex } from "../src/domain/classes/migration/QuestionIndex.js";
 import { loadNoiseRules } from "../src/infrastructure/helpers/migration/loadNoiseRules.js";
+import { YamlSourceCatalog } from "../src/infrastructure/classes/docs/YamlSourceCatalog.js";
 import { GitRepoMirror } from "../src/infrastructure/classes/git/GitRepoMirror.js";
 import { YamlMigrationCatalog } from "../src/infrastructure/classes/migration/YamlMigrationCatalog.js";
 import { ExecFileRunner } from "../src/infrastructure/classes/process/ExecFileRunner.js";
@@ -306,6 +307,15 @@ describe("YamlMigrationCatalog", () => {
     const real = new YamlMigrationCatalog(path.join(process.cwd(), "config", "migrations.yaml"), tempDir());
     expect(real.findPath("ckp-retailerplugin", "cnu-retailerplugin")?.agent).toBe("cnu:shiva");
     expect(real.findPath("net9", "net10")?.agent).toBeUndefined();
+  });
+
+  it("grounds .NET 10 -> 11 in the .NET 10 docs and the official 11 migration guides", () => {
+    const real = new YamlMigrationCatalog(path.join(process.cwd(), "config", "migrations.yaml"), tempDir());
+    const net11 = real.findPath("NET10", "net11");
+    expect(net11?.sourceDocs).toEqual(["aspnetcore-10", "dotnet-10-compat"]);
+    expect(net11?.targetDocs).toEqual(["aspnetcore-migrate-10-to-11", "dotnet-11-compat"]);
+    const sources = new YamlSourceCatalog(path.join(process.cwd(), "config", "sources.yaml"));
+    for (const id of [...(net11?.sourceDocs ?? []), ...(net11?.targetDocs ?? [])]) expect(sources.find(id)).toBeDefined();
   });
 });
 
