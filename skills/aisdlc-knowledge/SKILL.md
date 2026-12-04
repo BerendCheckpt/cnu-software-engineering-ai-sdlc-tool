@@ -1,6 +1,6 @@
 ---
 name: aisdlc-knowledge
-description: Look up solutions, tests and migrations that CheckNet engineers already evaluated and accepted, before writing new code. Use when starting a coding task, planning a change, asking "has someone solved this before", "where was this applied", searching the local .NET/C#/Angular/xUnit/Vitest/TypeScript docs, or planning a .NET 9 to 10 or JavaScript to TypeScript migration.
+description: Look up solutions, tests and migrations that CheckNet engineers already evaluated and accepted, before writing new code. Use when starting a coding task, planning a change, asking "has someone solved this before", "where was this applied", searching the local .NET/C#/Angular/xUnit/Vitest/TypeScript docs, or planning a .NET 9 to 10, .NET 10 to 11 or JavaScript to TypeScript migration.
 ---
 
 # aisdlc knowledge
@@ -32,7 +32,7 @@ Output is short by design. Do not read the knowledge database or the mirrors dir
 
 ## Migrations
 
-`aisdlc migrate --from net9 --to net10 --repo <mirror>` (or `--from js --to ts`). Act on what it says:
+`aisdlc migrate --from net9 --to net10 --repo <mirror>` (or `--from net10 --to net11`, `--from js --to ts`). Act on what it says:
 - a crystallized skill exists: use that skill;
 - docs are missing: show the engineer the approval commands, and stop;
 - the repository is not mirrored: if the engineer has it pulled, `aisdlc repo link <folder>` (no approval needed);
