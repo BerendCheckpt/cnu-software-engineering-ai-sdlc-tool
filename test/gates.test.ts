@@ -9,6 +9,7 @@ import { summarize } from "../src/infrastructure/helpers/evaluation/summarize.js
 import { SonarClient } from "../src/infrastructure/classes/evaluation/SonarClient.js";
 import { SonarScannerEvaluator } from "../src/infrastructure/classes/evaluation/SonarScannerEvaluator.js";
 import { NodeTestEvaluator } from "../src/infrastructure/classes/evaluation/NodeTestEvaluator.js";
+import { NodeTestCoverage } from "../src/infrastructure/classes/evaluation/NodeTestCoverage.js";
 import { summarizeNodeTest } from "../src/infrastructure/helpers/evaluation/summarizeNodeTest.js";
 import { VitestEvaluator } from "../src/infrastructure/classes/evaluation/VitestEvaluator.js";
 import { ContainerProcessRunner } from "../src/infrastructure/classes/process/ContainerProcessRunner.js";
@@ -90,6 +91,70 @@ describe("node:test gate", () => {
     expect((await new NodeTestEvaluator(new RecordingRunner()).evaluate(nodeWorkspace("vitest run"))).isSkipped).toBe(true);
     expect((await new NodeTestEvaluator(new RecordingRunner()).evaluate(tempDir())).isSkipped).toBe(true);
     expect((await new NodeTestEvaluator(new RecordingRunner()).evaluate(angularWorkspace())).isSkipped).toBe(true);
+  });
+});
+
+/** A runner that writes an lcov report where node --test was told to, as the real reporter would. */
+class CoverageWritingRunner implements IProcessRunner {
+  calls: { command: string; args: string[] }[] = [];
+  constructor(private readonly workspace: string, private readonly lcov = "SF:/work/a.mjs\nDA:1,1\nend_of_record\n") {}
+  run(command: string, args: string[]): Promise<ProcessResult> {
+    this.calls.push({ command, args });
+    const destination = args.filter((a) => a.startsWith("--test-reporter-destination=")).at(-1)?.split("=")[1];
+    if (destination && destination !== "stdout" && this.lcov) writeFileSync(path.join(this.workspace, destination), this.lcov);
+    return Promise.resolve({ exitCode: 1, stdout: "", stderr: "" });
+  }
+}
+
+describe("node:test coverage for SonarQube", () => {
+  const LCOV = ".aisdlc/coverage/lcov.info";
+
+  it("runs the test script's own node --test with an lcov reporter, failing tests or not", async () => {
+    const workspace = nodeWorkspace('node --test "test/*.test.mjs"');
+    const runner = new CoverageWritingRunner(workspace);
+    expect(await new NodeTestCoverage(runner).produce(workspace)).toBe(LCOV);
+    expect(runner.calls).toEqual([{
+      command: process.execPath,
+      // Node's options before the script's: after the first file or glob, Node no longer reads options.
+      args: ["--experimental-test-coverage", "--test-reporter=spec", "--test-reporter-destination=stdout",
+        "--test-reporter=lcov", `--test-reporter-destination=${LCOV}`, "--test", "test/*.test.mjs"],
+    }]);
+  });
+
+  it("produces nothing for a script it cannot run as one node command, or when no report was written", async () => {
+    for (const script of ["vitest run", "npm run build && node --test", "node --test | tee out.txt", "node server.mjs"]) {
+      const runner = new CoverageWritingRunner(tempDir());
+      expect(await new NodeTestCoverage(runner).produce(nodeWorkspace(script)), script).toBeUndefined();
+      expect(runner.calls, script).toEqual([]);
+    }
+    expect(await new NodeTestCoverage(new RecordingRunner()).produce(tempDir())).toBeUndefined();
+    const silent = nodeWorkspace("node --test");
+    expect(await new NodeTestCoverage(new CoverageWritingRunner(silent, "")).produce(silent)).toBeUndefined();
+  });
+});
+
+describe("SonarQube for JavaScript", () => {
+  const client = new SonarClient({ hostUrl: "http://localhost:9000", token: "t" }, () =>
+    Promise.resolve(new Response(JSON.stringify({ projectStatus: { status: "OK" }, component: { measures: [] } }), { status: 200 })));
+  const reportPaths = (args: string[] | undefined) => args?.find((a) => a.startsWith("-Dsonar.javascript.lcov.reportPaths="));
+
+  it("produces the coverage first and gives its report to the scanner", async () => {
+    const workspace = nodeWorkspace("node --test");
+    const order: string[] = [];
+    const coverage = { produce: () => { order.push("coverage"); return Promise.resolve(".aisdlc/coverage/lcov.info"); } };
+    const runner = new RecordingRunner();
+    const scanning = { run: (command: string, args: string[]) => { order.push(command); return runner.run(command, args); } };
+    await new SonarScannerEvaluator(scanning, client, "aisdlc-quality-x", [coverage]).evaluate(workspace);
+    expect(order).toEqual(["coverage", "sonar-scanner"]);
+    expect(reportPaths(runner.calls[0]?.args)).toBe("-Dsonar.javascript.lcov.reportPaths=.aisdlc/coverage/lcov.info");
+  });
+
+  it("scans without a report path when there is no coverage", async () => {
+    const runner = new RecordingRunner();
+    const none = { produce: () => Promise.resolve(undefined) };
+    await new SonarScannerEvaluator(runner, client, "aisdlc-quality-x", [none]).evaluate(nodeWorkspace("vitest run"));
+    expect(runner.calls.map((c) => c.command)).toEqual(["sonar-scanner"]);
+    expect(reportPaths(runner.calls[0]?.args)).toBeUndefined();
   });
 });
 
