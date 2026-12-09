@@ -608,4 +608,16 @@ describe("the TypeScript profile", () => {
       "export const same = (a, b) => a == b || a != null;\nexport const strict = (a, b) => a === b;\n", { filePath: "x.mjs" });
     expect(defined(result).messages.map((m) => [m.ruleId, m.line])).toEqual([["eqeqeq", 1], ["eqeqeq", 1]]);
   }, 30_000); // loads ESLint and typescript-eslint: over 5 s in a busy full run
+
+  it("knows Node's globals in JavaScript, and still reports a name that is defined nowhere", async () => {
+    const eslint = new ESLint({ cwd: tempDir(), overrideConfigFile: path.join(PROFILES, "typescript", "eslint.config.mjs") });
+    const node = "export const env = process.env.HOME ?? Buffer.from(new URL(\"file:///a\").pathname).toString();\n"
+      + "export const stop = () => { const c = new AbortController(); setTimeout(() => { c.abort(); }, 1); console.log(AbortSignal.name); };\n";
+    for (const filePath of ["x.mjs", "x.js"]) {
+      const [result] = await eslint.lintText(node, { filePath });
+      expect(defined(result).messages.map((m) => m.message), filePath).toEqual([]);
+    }
+    const [typo] = await eslint.lintText("export const env = proces.env;\n", { filePath: "y.mjs" });
+    expect(defined(typo).messages.map((m) => m.ruleId)).toEqual(["no-undef"]);
+  }, 30_000);
 });
