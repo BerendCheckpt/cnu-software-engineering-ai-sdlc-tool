@@ -607,5 +607,5 @@ describe("the TypeScript profile", () => {
     const [result] = await eslint.lintText(
       "export const same = (a, b) => a == b || a != null;\nexport const strict = (a, b) => a === b;\n", { filePath: "x.mjs" });
     expect(defined(result).messages.map((m) => [m.ruleId, m.line])).toEqual([["eqeqeq", 1], ["eqeqeq", 1]]);
-  });
+  }, 30_000); // loads ESLint and typescript-eslint: over 5 s in a busy full run
 });

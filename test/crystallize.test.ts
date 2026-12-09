@@ -84,7 +84,7 @@ describe("crystallizing a migration", () => {
     const id = await acceptedMigration();
     await expect(app.requestCrystallization.execute(id, "net9", "cobol", STEPS)).rejects.toThrow(/No migration from net9 to cobol/);
     await expect(app.requestCrystallization.execute(id, "net9", "net10", " ")).rejects.toThrow(/steps/);
-  });
+  }, 30_000); // three evaluations on real git checkouts: near 6 s in a busy full run
 
   it("writes exactly the reviewed draft as the skill, once, after a human approved it", async () => {
     const id = await acceptedMigration();

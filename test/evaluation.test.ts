@@ -110,7 +110,7 @@ describe("RunEvaluations", () => {
     const workspace = await new PrepareWorkspace(work, store, new GitRepoMirror(mirrors, new ExecFileRunner()))
       .execute(solution.id, "shop-api");
     expect(readFileSync(path.join(workspace, "README.md"), "utf8").replace(/\r\n/g, "\n")).toBe("new\n");
-  });
+  }, 30_000); // five real git processes: over 5 s in a busy full run
 });
 
 describe("XunitEvaluator", () => {

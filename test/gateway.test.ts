@@ -87,7 +87,7 @@ describe("ChatGateway", () => {
     expect(parsed[1]?.data).toMatchObject({ turns: 0, costUsd: 0, route: "front-door" });
     expect(String(parsed[1]?.data.reply)).toContain("Orders endpoint");
     expect(received).toHaveLength(0);
-  });
+  }, 30_000); // accepts a solution through its gates first: over 4 s in a busy full run
 
   it("forwards an unknown request with the brief as its message, and streams the answer back", async () => {
     const response = await post({ message: "Refactor the Angular order list to signals", env: "qa" });
