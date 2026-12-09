@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
+import type { CoverageReportFile } from "../../../ports/interfaces/evaluation/CoverageReportFile.js";
 import type { ICoverageReport } from "../../../ports/interfaces/evaluation/ICoverageReport.js";
 import type { IProcessRunner } from "../../../ports/interfaces/process/IProcessRunner.js";
 import { AISDLC_DIR } from "../../../shared/constants/workspace/AISDLC_DIR.js";
@@ -16,7 +17,7 @@ const SHELL = /[&|;<>`$()]/;
 export class NodeTestCoverage implements ICoverageReport {
   constructor(private readonly runner: IProcessRunner) {}
 
-  async produce(workspace: string): Promise<string | undefined> {
+  async produce(workspace: string): Promise<CoverageReportFile | undefined> {
     const args = this.nodeArgs(workspace);
     if (!args) return undefined;
     mkdirSync(path.join(workspace, AISDLC_DIR, "coverage"), { recursive: true });
@@ -28,7 +29,7 @@ export class NodeTestCoverage implements ICoverageReport {
       ...args,
     ], workspace);
     const report = path.join(workspace, REPORT);
-    return existsSync(report) && statSync(report).size > 0 ? REPORT : undefined;
+    return existsSync(report) && statSync(report).size > 0 ? { language: "javascript", path: REPORT } : undefined;
   }
 
   /** The arguments after `node` in the test script, or undefined when it is not one plain `node --test` command. */

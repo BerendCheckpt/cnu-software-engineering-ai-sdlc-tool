@@ -5,6 +5,7 @@ import type { QualityRun } from "../../../ports/interfaces/quality/QualityRun.js
 import type { GateRunners } from "../../interfaces/cleanup/GateRunners.js";
 import type { SonarClient } from "../evaluation/SonarClient.js";
 import { NodeTestCoverage } from "../evaluation/NodeTestCoverage.js";
+import { PythonCoverage } from "../evaluation/PythonCoverage.js";
 import { SonarScannerEvaluator } from "../evaluation/SonarScannerEvaluator.js";
 import { DotnetAnalyzerSource } from "../findings/DotnetAnalyzerSource.js";
 import { EslintSource } from "../findings/EslintSource.js";
@@ -42,7 +43,8 @@ export class ContainerQualityRunFactory implements IQualityRunFactory {
         },
         {
           name: "sonar",
-          sources: [new ScannedSonarSource(new SonarScannerEvaluator(scanner, this.sonar, projectKey, [new NodeTestCoverage(offline)]),
+          sources: [new ScannedSonarSource(new SonarScannerEvaluator(scanner, this.sonar, projectKey,
+            [new NodeTestCoverage(offline), new PythonCoverage(offline)]),
             new SonarIssueSource(this.sonar, projectKey))],
         },
       ], blocks);
