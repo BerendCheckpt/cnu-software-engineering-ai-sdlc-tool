@@ -208,6 +208,18 @@ describe("SonarQube for JavaScript", () => {
       "-Dsonar.python.coverage.reportPaths=b/coverage.xml"]));
   });
 
+  it("leaves test files out of the coverage figure, and still scans them for issues", async () => {
+    const runner = new RecordingRunner();
+    await new SonarScannerEvaluator(runner, client, "aisdlc-quality-x").evaluate(nodeWorkspace("node --test"));
+    const args = runner.calls[0]?.args ?? [];
+    const excluded = args.find((a) => a.startsWith("-Dsonar.coverage.exclusions="))?.split("=")[1]?.split(",") ?? [];
+    expect(excluded).toEqual(expect.arrayContaining(["**/test/**", "**/tests/**", "**/*.test.*", "**/*.spec.*",
+      "**/test_*.py", "**/*_test.py", "**/conftest.py"]));
+    expect(args).toContain("-Dsonar.sources=.");
+    const issueExclusions = args.find((a) => a.startsWith("-Dsonar.exclusions=")) ?? "";
+    expect(issueExclusions).not.toContain("test");
+  });
+
   it("scans without a report path when there is no coverage", async () => {
     const runner = new RecordingRunner();
     const none = { produce: () => Promise.resolve(undefined) };

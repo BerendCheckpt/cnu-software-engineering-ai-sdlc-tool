@@ -16,6 +16,13 @@ import type { SonarClient } from "./SonarClient.js";
 const SCAN_TIMEOUT_MS = 15 * 60_000;
 
 /**
+ * Test code, left out of the coverage figure only: it is still scanned for issues. Node's coverage leaves test files
+ * out of its own report, so SonarQube would otherwise count every test line as uncovered code.
+ */
+const TEST_FILES = ["**/test/**", "**/tests/**", "**/__tests__/**", "**/*.test.*", "**/*.spec.*",
+  "**/test_*.py", "**/*_test.py", "**/conftest.py"];
+
+/**
  * Scans the workspace into its own SonarQube project on the existing server, then reads that project's quality
  * gate. A project per clean-up run works on every SonarQube edition, and never touches the team's own project.
  *
@@ -65,6 +72,7 @@ export class SonarScannerEvaluator implements IEvaluator {
       `-Dsonar.host.url=${server}`,
       "-Dsonar.sources=.",
       "-Dsonar.exclusions=**/node_modules/**,.aisdlc/**,**/dist/**,**/coverage/**",
+      `-Dsonar.coverage.exclusions=${TEST_FILES.join(",")}`,
       `-Dsonar.working.directory=${path.join(workspace, AISDLC_DIR, "scannerwork")}`,
       // Waits until the server has processed the analysis, so the gate read below is this analysis's.
       "-Dsonar.qualitygate.wait=true",
