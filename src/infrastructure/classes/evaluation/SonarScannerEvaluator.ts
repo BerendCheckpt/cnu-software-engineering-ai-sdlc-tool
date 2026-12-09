@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { EvaluationResult } from "../../../domain/classes/evaluation/EvaluationResult.js";
+import type { ICoverageReport } from "../../../ports/interfaces/evaluation/ICoverageReport.js";
 import type { IEvaluator } from "../../../ports/interfaces/evaluation/IEvaluator.js";
 import type { IProcessRunner } from "../../../ports/interfaces/process/IProcessRunner.js";
 import type { ProcessResult } from "../../../ports/interfaces/process/ProcessResult.js";
@@ -19,7 +20,8 @@ const SCAN_TIMEOUT_MS = 15 * 60_000;
  *
  * The runner is a container with network access and `SONAR_TOKEN` passed by name, so the token never appears in a
  * host argument. .NET projects use the SonarScanner for .NET image (`scan-dotnet`: begin, build, end); everything
- * else uses the generic scanner.
+ * else uses the generic scanner, which first gets the coverage reports `coverage` produces: without them SonarQube
+ * counts every line as uncovered, and a gate on coverage can never pass.
  */
 export class SonarScannerEvaluator implements IEvaluator {
   readonly kind = "sonar" as const;
@@ -28,6 +30,7 @@ export class SonarScannerEvaluator implements IEvaluator {
     private readonly runner: IProcessRunner,
     private readonly client: SonarClient,
     private readonly projectKey: string,
+    private readonly coverage: readonly ICoverageReport[] = [],
   ) {}
 
   async evaluate(workspace: string): Promise<EvaluationResult> {
@@ -44,8 +47,14 @@ export class SonarScannerEvaluator implements IEvaluator {
     }
   }
 
-  private scanGeneric(workspace: string, server: string): Promise<ProcessResult> {
+  private async scanGeneric(workspace: string, server: string): Promise<ProcessResult> {
+    const reports: string[] = [];
+    for (const coverage of this.coverage) {
+      const report = await coverage.produce(workspace);
+      if (report) reports.push(report);
+    }
     return this.runner.run("sonar-scanner", [
+      ...(reports.length ? [`-Dsonar.javascript.lcov.reportPaths=${reports.join(",")}`] : []),
       `-Dsonar.projectKey=${this.projectKey}`,
       // The address is not a secret; the token still only travels in the environment.
       `-Dsonar.host.url=${server}`,
