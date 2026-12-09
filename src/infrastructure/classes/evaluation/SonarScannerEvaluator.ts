@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { EvaluationResult } from "../../../domain/classes/evaluation/EvaluationResult.js";
+import type { CoverageReportFile } from "../../../ports/interfaces/evaluation/CoverageReportFile.js";
 import type { ICoverageReport } from "../../../ports/interfaces/evaluation/ICoverageReport.js";
 import type { IEvaluator } from "../../../ports/interfaces/evaluation/IEvaluator.js";
 import type { IProcessRunner } from "../../../ports/interfaces/process/IProcessRunner.js";
@@ -48,13 +49,17 @@ export class SonarScannerEvaluator implements IEvaluator {
   }
 
   private async scanGeneric(workspace: string, server: string): Promise<ProcessResult> {
-    const reports: string[] = [];
+    const reports: CoverageReportFile[] = [];
     for (const coverage of this.coverage) {
       const report = await coverage.produce(workspace);
       if (report) reports.push(report);
     }
+    const paths = (language: CoverageReportFile["language"]) => reports.filter((r) => r.language === language).map((r) => r.path);
+    const javascript = paths("javascript");
+    const python = paths("python");
     return this.runner.run("sonar-scanner", [
-      ...(reports.length ? [`-Dsonar.javascript.lcov.reportPaths=${reports.join(",")}`] : []),
+      ...(javascript.length ? [`-Dsonar.javascript.lcov.reportPaths=${javascript.join(",")}`] : []),
+      ...(python.length ? [`-Dsonar.python.coverage.reportPaths=${python.join(",")}`] : []),
       `-Dsonar.projectKey=${this.projectKey}`,
       // The address is not a secret; the token still only travels in the environment.
       `-Dsonar.host.url=${server}`,

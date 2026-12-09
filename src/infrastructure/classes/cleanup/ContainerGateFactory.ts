@@ -3,6 +3,7 @@ import type { ICleanupGateFactory } from "../../../ports/interfaces/cleanup/ICle
 import type { GateRunners } from "../../interfaces/cleanup/GateRunners.js";
 import { AngularTestEvaluator } from "../evaluation/AngularTestEvaluator.js";
 import { NodeTestCoverage } from "../evaluation/NodeTestCoverage.js";
+import { PythonCoverage } from "../evaluation/PythonCoverage.js";
 import { NodeTestEvaluator } from "../evaluation/NodeTestEvaluator.js";
 import type { SonarClient } from "../evaluation/SonarClient.js";
 import { SonarScannerEvaluator } from "../evaluation/SonarScannerEvaluator.js";
@@ -41,7 +42,8 @@ export class ContainerGateFactory implements ICleanupGateFactory {
         new VitestEvaluator(this.runners.offline),
         new AngularTestEvaluator(this.runners.offline),
         new NodeTestEvaluator(this.runners.offline),
-        new SonarScannerEvaluator(this.runners.scanner, this.sonar, projectKey, [new NodeTestCoverage(this.runners.offline)]),
+        new SonarScannerEvaluator(this.runners.scanner, this.sonar, projectKey,
+          [new NodeTestCoverage(this.runners.offline), new PythonCoverage(this.runners.offline)]),
       ],
       findingSources: [
         new DotnetAnalyzerSource(this.runners.offline),

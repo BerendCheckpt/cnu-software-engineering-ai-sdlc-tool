@@ -14,7 +14,7 @@
     "./frontdoor": "./dist/adapters/frontdoor/index.js"
   },
   "scripts": {
-    "build": "node ./node_modules/typescript7/bin/tsc -p tsconfig.json",
+    "build": "node ./node_modules/typescript7/bin/tsc -p tsconfig.build.json",
     "lint": "eslint . --max-warnings 0",
     "test": "vitest run --coverage",
     "aisdlc": "node dist/adapters/cli/main.js",

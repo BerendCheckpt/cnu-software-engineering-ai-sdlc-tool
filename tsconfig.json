@@ -1,17 +1,10 @@
 {
+  // The whole project, type-checked without output: what editors and ESLint's project service find first, so the
+  // aisdlc lint profile (projectService) also knows test/ and vitest.config.ts. `npm run build` uses tsconfig.build.json.
+  "extends": "./tsconfig.build.json",
   "compilerOptions": {
-    "target": "ES2023",
-    "module": "NodeNext",
-    "moduleResolution": "NodeNext",
-    "strict": true,
-    "noUncheckedIndexedAccess": true,
-    "esModuleInterop": true,
-    "skipLibCheck": true,
-    "declaration": false,
-    "sourceMap": true,
-    "outDir": "dist",
-    "rootDir": "src",
-    "types": ["node"]
+    "noEmit": true,
+    "rootDir": "."
   },
-  "include": ["src"]
+  "include": ["src", "test", "vitest.config.ts"]
 }

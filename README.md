@@ -53,7 +53,7 @@ docker build -t aisdlc/gitleaks:1 config/runners/gitleaks
 docker build -t aisdlc/dotnet-sonar:1 config/runners/dotnet-sonar
 ```
 ```bash
-docker build -t aisdlc/python:1 config/runners/python
+docker build -t aisdlc/python:2 config/runners/python
 ```
 
 Check a repository: the linters first (Roslyn with the All rules, ESLint with typescript-eslint, ruff and mypy), then
