@@ -15,7 +15,7 @@ import type { IProgress } from "../../../ports/interfaces/progress/IProgress.js"
 import { findingLocation } from "../../../shared/helpers/findings/findingLocation.js";
 import { requireRun } from "../../helpers/cleanup/requireRun.js";
 import type { FinishResult } from "../../interfaces/cleanup/FinishResult.js";
-import type { SearchDocs } from "../docs/SearchDocs.js";
+import type { FindDocReference } from "../docs/FindDocReference.js";
 import type { SonarFixLoop } from "../quality/SonarFixLoop.js";
 import { CleanupFolders } from "./CleanupFolders.js";
 
@@ -32,7 +32,7 @@ export class FinishCleanup {
     private readonly fixLoop: SonarFixLoop,
     private readonly git: IGitWorkspace,
     private readonly publisher: IPullRequestPublisher,
-    private readonly searchDocs: SearchDocs,
+    private readonly findDocReference: FindDocReference,
     private readonly progress: IProgress,
   ) {}
 
@@ -105,14 +105,11 @@ export class FinishCleanup {
     return note;
   }
 
-  /** For every security rule, the best matching section of the pulled official docs, if there is one. */
-  private async docReferences(run: CleanupRun): Promise<Map<string, DocReference>> {
-    const references = new Map<string, DocReference>();
-    for (const f of run.baseline.findings.filter(isSecurityFinding)) {
-      if (references.has(f.rule)) continue;
-      const top = (await this.searchDocs.execute(`${f.rule} ${f.message}`.slice(0, 300)))[0];
-      if (top) references.set(f.rule, { heading: top.heading, url: top.url });
-    }
-    return references;
+  /**
+   * For every security rule, the section of the pulled official docs of its language and the repository's
+   * frameworks that is about it, if there is one (ADR 0017).
+   */
+  private docReferences(run: CleanupRun): Promise<Map<string, DocReference>> {
+    return this.findDocReference.references(run.workspace, run.baseline.findings.filter(isSecurityFinding));
   }
 }

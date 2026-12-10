@@ -1,6 +1,6 @@
 # ADR 0004: Human approval gate for downloads, clones and crystallization
 
-- **Status:** Accepted. Extended by [ADR 0009](0009-cleanup-gates-from-the-diff.md): `approve` and `deny` need an interactive terminal. The clean-up's `cleanup-plan`, `cleanup-change` and `push` approvals were removed on 2026-11-09: the clean-up runs in automode and the pull request is the review. Extended by [ADR 0015](0015-good-practice-proofs.md): the `proof` approval puts reviewed proof drafts in use.
+- **Status:** Accepted. Extended by [ADR 0009](0009-cleanup-gates-from-the-diff.md): `approve` and `deny` need an interactive terminal. The clean-up's `cleanup-plan`, `cleanup-change` and `push` approvals were removed on 2026-11-09: the clean-up runs in automode and the pull request is the review. Extended by [ADR 0015](0015-good-practice-proofs.md): the `proof` approval puts reviewed proof drafts in use. Extended by [ADR 0017](0017-documentation-scoped-by-language-and-framework.md): `sync-documentation` only requests downloads, and asks once at an interactive terminal.
 - **Date:** 2026-11-03
 
 ## Context

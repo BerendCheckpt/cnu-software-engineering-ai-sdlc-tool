@@ -25,10 +25,11 @@ Output is short by design. Do not read the knowledge database or the mirrors dir
 
 ## Documentation
 
-- `aisdlc docs search "<question>" [--framework dotnet|csharp|angular|xunit|vitest|typescript]`
+- `aisdlc docs search "<question>" [--language csharp|javascript|typescript] [--framework dotnet|aspnetcore|csharp|angular|xunit|vitest|typescript|javascript [--version v]]`.
+  Search in the language and framework of the code you work on: a .NET page is no answer for a JavaScript question.
 - `aisdlc docs list` shows what is downloaded (`[x]`) and what is not.
-- Missing docs: `aisdlc docs request <id>` creates a request. **Never approve it yourself**; tell the engineer to run
-  `aisdlc approve <approval-id>`.
+- Missing docs: `aisdlc docs request <id>`, or `aisdlc sync-documentation <id...> | --framework f`, creates a request.
+  **Never approve it yourself**; tell the engineer to run `aisdlc approve <approval-id>`.
 
 ## Migrations
 

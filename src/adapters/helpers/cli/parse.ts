@@ -9,6 +9,7 @@ export function parse(argv: string[]): { command?: string; args: ParsedArgs } {
     options: {
       ...Object.fromEntries(OPTIONS.map((o) => [o, { type: "string" as const }])),
       all: { type: "boolean" },
+      "dry-run": { type: "boolean" },
     },
   });
   const options = Object.fromEntries(

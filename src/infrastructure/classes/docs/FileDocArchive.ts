@@ -15,11 +15,11 @@ export class FileDocArchive implements IDocArchive {
     this.guard = new PathGuard(root);
   }
 
-  write(source: DocSource, markdown: string): string {
+  write(source: DocSource, markdown: string, fetchedAt = new Date().toISOString()): string {
     const file = this.fileOf(source);
     mkdirSync(path.dirname(file), { recursive: true });
     if (existsSync(file)) chmodSync(file, 0o644);
-    const header = `<!-- source: ${source.url} | fetched: ${new Date().toISOString()} -->\n\n`;
+    const header = `<!-- source: ${source.url} | fetched: ${fetchedAt} -->\n\n`;
     writeFileSync(file, header + markdown, "utf8");
     chmodSync(file, 0o444);
     return file;

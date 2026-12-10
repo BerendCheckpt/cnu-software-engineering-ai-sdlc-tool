@@ -6,6 +6,8 @@ import path from "node:path";
 import { inject } from "vitest";
 import { SonarFixLoop } from "../src/application/classes/quality/SonarFixLoop.js";
 import type { DocSource } from "../src/domain/interfaces/docs/DocSource.js";
+import type { FrameworkRule } from "../src/domain/interfaces/docs/FrameworkRule.js";
+import type { AnchorStyle } from "../src/domain/types/docs/AnchorStyle.js";
 import { QualityPolicy } from "../src/domain/classes/quality/QualityPolicy.js";
 import { PostgresDatabase } from "../src/infrastructure/classes/postgres/PostgresDatabase.js";
 import { PostgresFixLoopStore } from "../src/infrastructure/classes/postgres/PostgresFixLoopStore.js";
@@ -36,11 +38,18 @@ export function gitRepo(root: string, name: string, files: Record<string, string
 }
 
 export class FakeCatalog implements ISourceCatalog {
-  constructor(private readonly sources: DocSource[]) {}
-  docHosts() { return ["learn.microsoft.com"]; }
+  constructor(
+    private readonly sources: DocSource[],
+    private readonly hosts = ["learn.microsoft.com"],
+    private readonly rules: Record<string, FrameworkRule> = { dotnet: { languages: ["csharp"], versionFrom: "dotnet" } },
+    private readonly styles: Record<string, AnchorStyle> = {},
+  ) {}
+  docHosts() { return this.hosts; }
   repositoryHosts() { return ["github.com"]; }
   find(id: string) { return this.sources.find((s) => s.id === id); }
   all() { return this.sources; }
+  frameworks() { return this.rules; }
+  anchorStyles() { return this.styles; }
 }
 
 export class FakeFetcher implements IDocFetcher {

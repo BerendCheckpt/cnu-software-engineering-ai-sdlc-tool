@@ -1,6 +1,8 @@
 import type { DocChunk } from "../../../domain/interfaces/docs/DocChunk.js";
+import type { DocScope } from "../../../domain/interfaces/docs/DocScope.js";
 import type { DocSource } from "../../../domain/interfaces/docs/DocSource.js";
 import type { IDocStore } from "../../../ports/interfaces/docs/IDocStore.js";
+import type { IndexedDocSource } from "../../../ports/interfaces/docs/IndexedDocSource.js";
 import { tsqueryAnyOf } from "../../helpers/postgres/tsqueryAnyOf.js";
 import type { Row } from "../../types/postgres/Row.js";
 import type { PostgresDatabase } from "./PostgresDatabase.js";
@@ -30,14 +32,21 @@ export class PostgresDocStore implements IDocStore {
     return (await this.db.query("SELECT 1 FROM doc_sources WHERE id = $1", [sourceId])).length > 0;
   }
 
-  async search(terms: string[], limit: number, framework?: string, version?: string): Promise<DocChunk[]> {
+  /**
+   * A scope without versions matches its framework at any version; one with versions matches the pairs
+   * `framework/version` (neither may hold a `/`, see `YamlSourceCatalog`).
+   */
+  async search(terms: string[], limit: number, scopes?: readonly DocScope[]): Promise<DocChunk[]> {
     const query = tsqueryAnyOf(terms);
-    if (!query) return [];
+    if (!query || scopes?.length === 0) return [];
+    const anyVersion = (scopes ?? []).filter((s) => !s.versions).map((s) => s.framework);
+    const pairs = (scopes ?? []).flatMap((s) => (s.versions ?? []).map((v) => `${s.framework}/${v}`));
     const rows = await this.db.query(
       `SELECT source_id, heading, content, url FROM doc_chunks, to_tsquery('simple', $1) q
-       WHERE search @@ q AND ($2::text IS NULL OR framework = $2) AND ($3::text IS NULL OR version = $3)
-       ORDER BY ts_rank_cd($4::float4[], search, q) DESC, id LIMIT $5`,
-      [query, framework ?? null, version ?? null, RANK_WEIGHTS, limit]);
+       WHERE search @@ q
+         AND (NOT $2::boolean OR framework = ANY($3::text[]) OR framework || '/' || version = ANY($4::text[]))
+       ORDER BY ts_rank_cd($5::float4[], search, q) DESC, id LIMIT $6`,
+      [query, scopes !== undefined, anyVersion, pairs, RANK_WEIGHTS, limit]);
     return rows.map((r) => this.toChunk(r));
   }
 
@@ -45,6 +54,21 @@ export class PostgresDocStore implements IDocStore {
     const rows = await this.db.query(
       "SELECT source_id, heading, content, url FROM doc_chunks WHERE source_id = $1 ORDER BY id", [sourceId]);
     return rows.map((r) => this.toChunk(r));
+  }
+
+  async sources(): Promise<IndexedDocSource[]> {
+    const rows = await this.db.query("SELECT id, framework, version, url, fetched_at FROM doc_sources ORDER BY id");
+    return rows.map((r) => ({
+      id: String(r.id), framework: String(r.framework), version: String(r.version), url: String(r.url),
+      fetchedAt: String(r.fetched_at),
+    }));
+  }
+
+  async removeSource(sourceId: string): Promise<void> {
+    await this.db.transaction(async (query) => {
+      await query("DELETE FROM doc_chunks WHERE source_id = $1", [sourceId]);
+      await query("DELETE FROM doc_sources WHERE id = $1", [sourceId]);
+    });
   }
 
   private toChunk(r: Row): DocChunk {

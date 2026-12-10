@@ -172,7 +172,8 @@ PR report is a fixed template. Neither needs a model.
 | MCP tool | Returns (bounded) |
 |---|---|
 | `find_solutions` | top 3: id, summary, score, evaluations, applications |
-| `search_docs` | at most 5 chunks of at most 60 lines, with source URL |
+| `search_docs` | at most 5 chunks of at most 60 lines, with their section URL; narrowed by language and/or framework |
+| `sync_documentation` | what was synced with `config/sources.yaml`; missing pages only as approval ids (ADR 0017) |
 | `search_code` | at most 5 hits |
 | `read_snippet` | at most 40 lines |
 | `request_approval` | an approval id; the model can ask, never decide |
