@@ -39,6 +39,8 @@ export class SyncDocumentation {
     };
     const indexed = new Map((await this.docs.sources()).map((s) => [s.id, s]));
     const { sources, everything } = this.select(selection, result);
+    // Only a selection may download; an empty id list (the CLI with no ids) is no selection.
+    const selected = (selection.ids?.length ?? 0) > 0 || Boolean(selection.framework) || selection.all === true;
     const missing: DocSource[] = [];
     for (const source of sources) {
       await this.attempt(result, source.id, async () => {
@@ -47,7 +49,7 @@ export class SyncDocumentation {
         if (page) await this.rechunk(source, page.markdown, page.fetchedAt, result);
         else if (cached) await this.archiveFromIndex(source, cached.fetchedAt, result);
         // With no selection only what is already here is synced.
-        else if (selection.ids || selection.framework || selection.all) missing.push(source);
+        else if (selected) missing.push(source);
       });
     }
     if (everything) await this.removeUnlisted([...indexed.values()], result);
