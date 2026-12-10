@@ -38,10 +38,10 @@ runners:
       DOTNET_NOLOGO: "1"
       DOTNET_CLI_TELEMETRY_OPTOUT: "1"
   python:
-    # Built locally on Debian: docker build -t aisdlc/python:2 config/runners/python
-    # uv, ruff, mypy, coverage.py and pytest are pinned in that Dockerfile; packages are restored into the workspace's .venv.
-    # 2: adds coverage.py and pytest for the Python coverage SonarQube reads.
-    image: aisdlc/python:2
+    # Built locally on Debian: docker build -t aisdlc/python:3 config/runners/python
+    # uv, ruff and mypy are pinned in that Dockerfile; packages are restored into the workspace's .venv.
+    # 3: no coverage.py or pytest; coverage is SonarQube's, from the repository's own reports.
+    image: aisdlc/python:3
     caches:
       aisdlc-uv: /root/.cache/uv
   gitleaks:
@@ -77,7 +77,6 @@ commands:
   uv: python
   ruff: python
   mypy: python
-  coverage: python
   gitleaks: gitleaks
   sonar-scanner: sonar-scanner
   scan-dotnet: dotnet-sonar

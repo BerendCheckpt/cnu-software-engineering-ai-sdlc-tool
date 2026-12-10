@@ -1,8 +1,6 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { EvaluationResult } from "../../../domain/classes/evaluation/EvaluationResult.js";
-import type { CoverageReportFile } from "../../../ports/interfaces/evaluation/CoverageReportFile.js";
-import type { ICoverageReport } from "../../../ports/interfaces/evaluation/ICoverageReport.js";
 import type { IEvaluator } from "../../../ports/interfaces/evaluation/IEvaluator.js";
 import type { IProcessRunner } from "../../../ports/interfaces/process/IProcessRunner.js";
 import type { ProcessResult } from "../../../ports/interfaces/process/ProcessResult.js";
@@ -16,15 +14,8 @@ import type { SonarClient } from "./SonarClient.js";
 
 const SCAN_TIMEOUT_MS = 15 * 60_000;
 
-/** Dependencies, build output and aisdlc's own files: never scanned. */
+/** Dependencies, build output and aisdlc's own files: never scanned when aisdlc picks the sources. */
 const EXCLUDED = ["**/node_modules/**", ".aisdlc/**", "**/dist/**", "**/coverage/**"];
-
-/**
- * Test code, left out of the coverage figure only: it is still scanned for issues. Node's coverage leaves test files
- * out of its own report, so SonarQube would otherwise count every test line as uncovered code.
- */
-const TEST_FILES = ["**/test/**", "**/tests/**", "**/__tests__/**", "**/*.test.*", "**/*.spec.*",
-  "**/test_*.py", "**/*_test.py", "**/conftest.py"];
 
 /**
  * Scans the workspace into its own SonarQube project on the existing server, then reads that project's quality
@@ -32,8 +23,8 @@ const TEST_FILES = ["**/test/**", "**/tests/**", "**/__tests__/**", "**/*.test.*
  *
  * The runner is a container with network access and `SONAR_TOKEN` passed by name, so the token never appears in a
  * host argument. .NET projects use the SonarScanner for .NET image (`scan-dotnet`: begin, build, end); everything
- * else uses the generic scanner, which first gets the coverage reports `coverage` produces: without them SonarQube
- * counts every line as uncovered, and a gate on coverage can never pass.
+ * else uses the generic scanner. Coverage is SonarQube's: aisdlc runs no tests for it and sets no coverage setting,
+ * so the repository's own `sonar-project.properties` decides which reports SonarQube reads.
  */
 export class SonarScannerEvaluator implements IEvaluator {
   readonly kind = "sonar" as const;
@@ -42,7 +33,6 @@ export class SonarScannerEvaluator implements IEvaluator {
     private readonly runner: IProcessRunner,
     private readonly client: SonarClient,
     private readonly projectKey: string,
-    private readonly coverage: readonly ICoverageReport[] = [],
   ) {}
 
   async evaluate(workspace: string): Promise<EvaluationResult> {
@@ -59,23 +49,12 @@ export class SonarScannerEvaluator implements IEvaluator {
     }
   }
 
-  private async scanGeneric(workspace: string, server: string): Promise<ProcessResult> {
-    const reports: CoverageReportFile[] = [];
-    for (const coverage of this.coverage) {
-      const report = await coverage.produce(workspace);
-      if (report) reports.push(report);
-    }
-    const paths = (language: CoverageReportFile["language"]) => reports.filter((r) => r.language === language).map((r) => r.path);
-    const javascript = paths("javascript");
-    const python = paths("python");
+  private scanGeneric(workspace: string, server: string): Promise<ProcessResult> {
     return this.runner.run("sonar-scanner", [
-      ...(javascript.length ? [`-Dsonar.javascript.lcov.reportPaths=${javascript.join(",")}`] : []),
-      ...(python.length ? [`-Dsonar.python.coverage.reportPaths=${python.join(",")}`] : []),
       `-Dsonar.projectKey=${this.projectKey}`,
       // The address is not a secret; the token still only travels in the environment.
       `-Dsonar.host.url=${server}`,
       ...this.sourceArgs(workspace),
-      `-Dsonar.coverage.exclusions=${TEST_FILES.join(",")}`,
       `-Dsonar.working.directory=${path.join(workspace, AISDLC_DIR, "scannerwork")}`,
       // Waits until the server has processed the analysis, so the gate read below is this analysis's.
       "-Dsonar.qualitygate.wait=true",
@@ -84,13 +63,14 @@ export class SonarScannerEvaluator implements IEvaluator {
   }
 
   /**
-   * Which files are main code. A command-line setting overrides the repository's `sonar-project.properties`, so the
-   * repository's own `sonar.sources` is kept: `.` next to its `sonar.tests` would index every test file twice, which
-   * fails the scan. Without either, the whole repository is the source; with only tests, their folders are left out.
+   * Which files are main code. A command-line setting overrides the repository's `sonar-project.properties`, so a
+   * repository that names its own `sonar.sources` keeps those and its own exclusions. Only without one does aisdlc
+   * pick: the whole repository, less dependencies, build output and the folders of a declared `sonar.tests`, so no
+   * file is indexed twice.
    */
   private sourceArgs(workspace: string): string[] {
     const own = readSonarProperties(workspace);
-    if (own.get("sonar.sources")) return [`-Dsonar.exclusions=${EXCLUDED.join(",")}`];
+    if (own.get("sonar.sources")) return [];
     const tests = (own.get("sonar.tests") ?? "").split(",").map((t) => t.trim().replace(/^\.\//, "").replace(/\/$/, ""))
       .filter((t) => t && t !== ".").map((t) => `${t}/**`);
     return ["-Dsonar.sources=.", `-Dsonar.exclusions=${[...EXCLUDED, ...tests].join(",")}`];
