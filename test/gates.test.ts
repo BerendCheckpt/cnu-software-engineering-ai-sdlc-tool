@@ -220,6 +220,40 @@ describe("SonarQube for JavaScript", () => {
     expect(issueExclusions).not.toContain("test");
   });
 
+  const scanArgs = async (properties?: string) => {
+    const workspace = nodeWorkspace("node --test");
+    if (properties !== undefined) writeFileSync(path.join(workspace, "sonar-project.properties"), properties);
+    const runner = new RecordingRunner();
+    await new SonarScannerEvaluator(runner, client, "aisdlc-quality-x").evaluate(workspace);
+    return runner.calls[0]?.args ?? [];
+  };
+  const argument = (args: string[], key: string) => args.find((a) => a.startsWith(`-D${key}=`));
+
+  it("scans the whole repository as sources when it has no sonar-project.properties", async () => {
+    const args = await scanArgs();
+    expect(argument(args, "sonar.sources")).toBe("-Dsonar.sources=.");
+    expect(argument(args, "sonar.tests")).toBeUndefined();
+  });
+
+  it("keeps the repository's own sources and tests apart, so no file is indexed twice", async () => {
+    const args = await scanArgs("sonar.projectKey=own\nsonar.sources = src\nsonar.tests=test\n");
+    expect(argument(args, "sonar.sources")).toBeUndefined();
+    expect(argument(args, "sonar.tests")).toBeUndefined();
+    expect(argument(args, "sonar.projectKey")).toBe("-Dsonar.projectKey=aisdlc-quality-x");
+  });
+
+  it("leaves the repository's test folders out of the sources when it declares only tests", async () => {
+    const args = await scanArgs("# tests only\nsonar.tests: test,\\\n  spec\n");
+    expect(argument(args, "sonar.sources")).toBe("-Dsonar.sources=.");
+    const excluded = argument(args, "sonar.exclusions")?.split("=")[1]?.split(",") ?? [];
+    expect(excluded).toEqual(expect.arrayContaining(["**/node_modules/**", "test/**", "spec/**"]));
+  });
+
+  it("scans the whole repository when its sonar-project.properties declares neither", async () => {
+    const args = await scanArgs("sonar.projectKey=own\n");
+    expect(argument(args, "sonar.sources")).toBe("-Dsonar.sources=.");
+  });
+
   it("scans without a report path when there is no coverage", async () => {
     const runner = new RecordingRunner();
     const none = { produce: () => Promise.resolve(undefined) };
