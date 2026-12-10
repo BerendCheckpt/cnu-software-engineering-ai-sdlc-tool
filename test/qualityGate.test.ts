@@ -241,6 +241,25 @@ describe("ScannedSonarSource", () => {
     expect(source.limitations()).toEqual(["hotspots: no permission"]);
   });
 
+  it("reports a scan that created no project by the scanner's own error, not by the failed issue read", async () => {
+    const failing: IFindingSource = {
+      name: "sonar",
+      collect: () => Promise.reject(new Error("SonarQube answered 404 for /api/hotspots/search (project k): Project 'k' not found")),
+    };
+    const source = new ScannedSonarSource(scanner(new EvaluationResult("sonar", false, "scan failed: ERROR Error during SonarScanner execution")), failing);
+    const found = await source.collect("ws");
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ source: "sonar", rule: "quality-gate", severity: "HIGH" });
+    expect(defined(found[0]).message).toContain("scan failed: ERROR Error during SonarScanner execution");
+    expect(defined(found[0]).message).toContain("Project 'k' not found");
+  });
+
+  it("still fails loudly when the issues of a passed scan cannot be read", async () => {
+    const failing: IFindingSource = { name: "sonar", collect: () => Promise.reject(new Error("SonarQube answered 500")) };
+    const source = new ScannedSonarSource(scanner(new EvaluationResult("sonar", true, "quality gate OK")), failing);
+    await expect(source.collect("ws")).rejects.toThrow("SonarQube answered 500");
+  });
+
   it("returns only the issues of a passed scan", async () => {
     const source = new ScannedSonarSource(scanner(new EvaluationResult("sonar", true, "quality gate OK")),
       { name: "sonar", collect: () => Promise.resolve([issue]) });

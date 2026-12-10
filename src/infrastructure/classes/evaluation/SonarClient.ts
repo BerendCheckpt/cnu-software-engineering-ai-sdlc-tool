@@ -28,23 +28,23 @@ export class SonarClient {
 
   async qualityGate(projectKey: string): Promise<string> {
     const body = await this.get<{ projectStatus: { status: string } }>(
-      `/api/qualitygates/project_status?projectKey=${encodeURIComponent(projectKey)}`);
+      `/api/qualitygates/project_status?projectKey=${encodeURIComponent(projectKey)}`, projectKey);
     return body.projectStatus.status;
   }
 
   async measures(projectKey: string): Promise<Map<string, string>> {
     const body = await this.get<{ component: { measures: { metric: string; value: string }[] } }>(
-      `/api/measures/component?component=${encodeURIComponent(projectKey)}&metricKeys=${METRICS}`);
+      `/api/measures/component?component=${encodeURIComponent(projectKey)}&metricKeys=${METRICS}`, projectKey);
     return new Map(body.component.measures.map((m) => [m.metric, m.value]));
   }
 
   async openIssues(projectKey: string): Promise<SonarIssue[]> {
-    return this.pages<SonarIssue>("issues",
+    return this.pages<SonarIssue>("issues", projectKey,
       `/api/issues/search?componentKeys=${encodeURIComponent(projectKey)}&resolved=false&ps=${String(PAGE_SIZE)}`);
   }
 
   async hotspotsToReview(projectKey: string): Promise<SonarHotspot[]> {
-    return this.pages<SonarHotspot>("hotspots",
+    return this.pages<SonarHotspot>("hotspots", projectKey,
       `/api/hotspots/search?project=${encodeURIComponent(projectKey)}&status=TO_REVIEW&ps=${String(PAGE_SIZE)}`);
   }
 
@@ -58,10 +58,10 @@ export class SonarClient {
     return response.ok;
   }
 
-  private async pages<T>(field: "issues" | "hotspots", route: string): Promise<T[]> {
+  private async pages<T>(field: "issues" | "hotspots", projectKey: string, route: string): Promise<T[]> {
     const all: T[] = [];
     for (let page = 1; page <= MAX_PAGES; page++) {
-      const body = await this.get<Record<string, unknown>>(`${route}&p=${String(page)}`);
+      const body = await this.get<Record<string, unknown>>(`${route}&p=${String(page)}`, projectKey);
       const items = (body[field] ?? []) as T[];
       all.push(...items);
       if (items.length < PAGE_SIZE) break;
@@ -69,15 +69,19 @@ export class SonarClient {
     return all;
   }
 
-  private async get<T>(route: string): Promise<T> {
+  private async get<T>(route: string, projectKey: string): Promise<T> {
     const response = await this.http(`${String(this.settings.hostUrl)}${route}`, {
       headers: { Authorization: `Bearer ${String(this.settings.token)}` },
       signal: AbortSignal.timeout(30_000),
     });
-    // The status only: a response body could echo request details.
-    const message = `SonarQube answered ${String(response.status)} for ${String(route.split("?")[0])}.`;
+    if (response.ok) return (await response.json()) as T;
+    // The path, the project and SonarQube's own answer (one line, at most 500 characters), so a 404 says whether
+    // the endpoint or the project is missing. The token is only in the request header, never in the message.
+    const answer = (await response.text().catch(() => "")).replace(/\s+/g, " ").trim();
+    const shown = answer.length > 500 ? `${answer.slice(0, 500)}…` : answer;
+    const message = `SonarQube answered ${String(response.status)} for ${String(route.split("?")[0])} (project ${projectKey})` +
+      (shown ? `: ${shown}` : ".");
     if (response.status === 401 || response.status === 403) throw new SonarPermissionError(message);
-    if (!response.ok) throw new Error(message);
-    return (await response.json()) as T;
+    throw new Error(message);
   }
 }

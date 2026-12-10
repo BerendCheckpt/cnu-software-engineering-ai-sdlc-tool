@@ -7,6 +7,7 @@ import { EvaluationResult } from "../src/domain/classes/evaluation/EvaluationRes
 import { AngularTestEvaluator } from "../src/infrastructure/classes/evaluation/AngularTestEvaluator.js";
 import { summarize } from "../src/infrastructure/helpers/evaluation/summarize.js";
 import { SonarClient } from "../src/infrastructure/classes/evaluation/SonarClient.js";
+import { SonarPermissionError } from "../src/infrastructure/classes/evaluation/SonarPermissionError.js";
 import { SonarScannerEvaluator } from "../src/infrastructure/classes/evaluation/SonarScannerEvaluator.js";
 import { NodeTestEvaluator } from "../src/infrastructure/classes/evaluation/NodeTestEvaluator.js";
 import { NodeTestCoverage } from "../src/infrastructure/classes/evaluation/NodeTestCoverage.js";
@@ -213,6 +214,30 @@ describe("SonarQube for JavaScript", () => {
     await new SonarScannerEvaluator(runner, client, "aisdlc-quality-x", [none]).evaluate(nodeWorkspace("vitest run"));
     expect(runner.calls.map((c) => c.command)).toEqual(["sonar-scanner"]);
     expect(reportPaths(runner.calls[0]?.args)).toBeUndefined();
+  });
+});
+
+describe("SonarQube errors", () => {
+  const answering = (status: number, body: string) => new SonarClient({ hostUrl: "http://localhost:9000", token: "secret-t" },
+    () => Promise.resolve(new Response(body, { status })));
+
+  it("names the project and quotes SonarQube's answer", async () => {
+    const client = answering(404, '{"errors":[{"msg":"Project \'aisdlc-quality-ab12\' not found"}]}');
+    await expect(client.hotspotsToReview("aisdlc-quality-ab12")).rejects.toThrow(
+      "SonarQube answered 404 for /api/hotspots/search (project aisdlc-quality-ab12): " +
+      '{"errors":[{"msg":"Project \'aisdlc-quality-ab12\' not found"}]}');
+  });
+
+  it("keeps a long answer short and on one line, and never shows the token", async () => {
+    const client = answering(500, `oops\n${"x".repeat(2000)}`);
+    const message = await client.openIssues("p").then(() => "", (e: unknown) => (e as Error).message);
+    expect(message).toMatch(/^SonarQube answered 500 for \/api\/issues\/search \(project p\): oops x+…$/);
+    expect(message.length).toBeLessThan(700);
+    expect(message).not.toContain("secret-t");
+  });
+
+  it("still tells a refused token apart", async () => {
+    await expect(answering(403, "Insufficient privileges").qualityGate("p")).rejects.toBeInstanceOf(SonarPermissionError);
   });
 });
 
