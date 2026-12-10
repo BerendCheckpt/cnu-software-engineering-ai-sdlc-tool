@@ -141,6 +141,23 @@ describe("section anchors", () => {
     expect(HeadingAnchor.slug("[Linked title](https://x.example/a)", "hyphen")).toBe("linked-title");
   });
 
+  it("keep only the title of each link, wherever it is in the heading", () => {
+    expect(HeadingAnchor.slug("Use [`fetch`](https://x.example/f) and [XHR](https://x.example/x)", "hyphen"))
+      .toBe("use-fetch-and-xhr");
+    expect(HeadingAnchor.slug("[a[b](https://x.example/b)", "hyphen")).toBe("ab");
+    expect(HeadingAnchor.slug("Not [a link] (here)", "hyphen")).toBe("not-a-link-here");
+    expect(HeadingAnchor.slug("Open [bracket", "hyphen")).toBe("open-bracket");
+    expect(HeadingAnchor.slug("[no](end", "hyphen")).toBe("noend");
+  });
+
+  it("make an id in linear time, however many brackets a heading has (typescript:S8786)", () => {
+    const start = performance.now();
+    HeadingAnchor.slug(`${"[".repeat(200_000)}x`, "hyphen");
+    HeadingAnchor.slug(`${"[a]".repeat(100_000)}x`, "hyphen");
+    HeadingAnchor.slug(`${"[a](".repeat(100_000)}x`, "hyphen");
+    expect(performance.now() - start).toBeLessThan(500);
+  });
+
   it("number a repeated heading, as xunit.net does", () => {
     const anchors = new HeadingAnchor("hyphen");
     expect(["Via source code", "Using VS Code", "Via source code"].map((t) => anchors.next(t)))
