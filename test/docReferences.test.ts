@@ -246,8 +246,13 @@ describe("sync-documentation", () => {
     expect(await approvals.get(defined(result.requested[0]).approvalId)).toMatchObject({ status: "pending", kind: "download" });
     expect(fetcher.calls).toBe(0);
     expect(await docs.hasSource("dotnet-10-compat")).toBe(false);
-    // With no selection, a missing page is not even requested.
+    // With no selection, a missing page is not even requested: also not as the CLI passes it, with an empty id list.
     expect((await sync(new FakeCatalog([DOTNET_10])).execute()).requested).toEqual([]);
+    const other = { ...DOTNET_10, id: "dotnet-10-other" };
+    const cli = await sync(new FakeCatalog([DOTNET_10, other])).execute({ ids: [], all: false });
+    expect(cli.requested).toEqual([]);
+    expect(await approvals.open()).toHaveLength(1);
+    expect((await sync(new FakeCatalog([other])).execute({ ids: [], all: false, dryRun: true })).missing).toEqual([]);
   });
 
   it("downloads a missing page a person already approved, whose download failed before", async () => {
