@@ -38,7 +38,7 @@ export async function dispatch(
   const session = await beginSession(app, command, args);
   try {
     const picked = cwd ? await pickRepository(app, command, args, cwd) : undefined;
-    const raw = await handler.run(app, args);
+    const raw = await handler.run(app, args, ask);
     const result = typeof raw === "string" ? { text: raw } : raw;
     const header = [
       ...(session ? [`session: ${session} (follow it with: aisdlc watch ${session})`] : []),

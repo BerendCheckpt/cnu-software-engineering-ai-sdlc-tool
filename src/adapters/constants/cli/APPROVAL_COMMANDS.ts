@@ -1,13 +1,9 @@
-import { userInfo } from "node:os";
 import { TextRenderer } from "../../classes/render/TextRenderer.js";
+import { decider } from "../../helpers/cli/decider.js";
 import { positional } from "../../helpers/cli/positional.js";
 import type { CliCommand } from "../../interfaces/cli/CliCommand.js";
-import type { ParsedArgs } from "../../interfaces/cli/ParsedArgs.js";
 
 const renderer = new TextRenderer();
-
-/** Whoever runs the CLI is the human who decides. */
-const decider = (args: ParsedArgs) => args.options.by ?? userInfo().username;
 
 /** The human approval gate: list, approve (and carry out once) or deny. */
 export const APPROVAL_COMMANDS: CliCommand[] = [

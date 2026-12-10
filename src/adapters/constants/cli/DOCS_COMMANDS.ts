@@ -7,7 +7,7 @@ const renderer = new TextRenderer();
 export const DOCS_COMMANDS: CliCommand[] = [
   {
     name: "docs",
-    usage: "docs list | docs request <id...> | docs request --all | docs search \"<q>\" [--framework f] | docs reindex",
+    usage: "docs list | docs request <id...> | docs request --all | docs search \"<q>\" [--language l] [--framework f [--version v]] | docs reindex",
     run: async (app, args) => {
       const [action, ...rest] = args.positionals;
       if (action === "list") {
@@ -27,7 +27,10 @@ export const DOCS_COMMANDS: CliCommand[] = [
         return lines.join("\n");
       }
       if (action === "search") {
-        return renderer.chunks(await app.searchDocs.execute(rest.join(" "), args.options.framework, args.options.version));
+        const { framework, version, language } = args.options;
+        return renderer.chunks(await app.searchDocs.execute(rest.join(" "), {
+          ...(framework ? { framework } : {}), ...(version ? { version } : {}), ...(language ? { language } : {}),
+        }));
       }
       if (action === "reindex") {
         const { reindexed, notArchived, failed } = await app.reindexDocs.execute();

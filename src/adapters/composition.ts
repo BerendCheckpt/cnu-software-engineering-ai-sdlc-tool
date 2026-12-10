@@ -15,10 +15,12 @@ import { MeasureWorkspace } from "../application/classes/cleanup/MeasureWorkspac
 import { NextBatch } from "../application/classes/cleanup/NextBatch.js";
 import { RetryBatch } from "../application/classes/cleanup/RetryBatch.js";
 import { SkipBatch } from "../application/classes/cleanup/SkipBatch.js";
+import { FindDocReference } from "../application/classes/docs/FindDocReference.js";
 import { PullDocs } from "../application/classes/docs/PullDocs.js";
 import { ReindexDocs } from "../application/classes/docs/ReindexDocs.js";
 import { RequestDocs } from "../application/classes/docs/RequestDocs.js";
 import { SearchDocs } from "../application/classes/docs/SearchDocs.js";
+import { SyncDocumentation } from "../application/classes/docs/SyncDocumentation.js";
 import { EvaluateSolution } from "../application/classes/evaluation/EvaluateSolution.js";
 import { PrepareWorkspace } from "../application/classes/evaluation/PrepareWorkspace.js";
 import { ReopenSolution } from "../application/classes/evaluation/ReopenSolution.js";
@@ -51,6 +53,7 @@ import { RecordApplication } from "../application/classes/solution/RecordApplica
 import { RejectSuggestion } from "../application/classes/solution/RejectSuggestion.js";
 import { CleanupPlanner } from "../domain/classes/cleanup/CleanupPlanner.js";
 import { DiffClassifier } from "../domain/classes/cleanup/DiffClassifier.js";
+import { DocScopeResolver } from "../domain/classes/docs/DocScopeResolver.js";
 import { MarkdownChunker } from "../domain/classes/docs/MarkdownChunker.js";
 import { DomainError } from "../domain/classes/errors/DomainError.js";
 import { QualityGate } from "../domain/classes/quality/QualityGate.js";
@@ -59,6 +62,7 @@ import { ContainerGateFactory } from "../infrastructure/classes/cleanup/Containe
 import { DependencyRestorer } from "../infrastructure/classes/cleanup/DependencyRestorer.js";
 import { FileDocArchive } from "../infrastructure/classes/docs/FileDocArchive.js";
 import { HttpDocFetcher } from "../infrastructure/classes/docs/HttpDocFetcher.js";
+import { WorkspaceStackDetector } from "../infrastructure/classes/docs/WorkspaceStackDetector.js";
 import { YamlSourceCatalog } from "../infrastructure/classes/docs/YamlSourceCatalog.js";
 import { SonarClient } from "../infrastructure/classes/evaluation/SonarClient.js";
 import { DotnetFormatter } from "../infrastructure/classes/formatters/DotnetFormatter.js";
@@ -173,12 +177,16 @@ export function createApp(paths: AppPaths = appPaths(), options: AppOptions = {}
   const sessionLog = new SessionLog(paths.sessions);
   const progress = new ProgressHub();
   progress.attach(sessionLog);
-  const searchDocs = new SearchDocs(docs);
-  const cleanup = createCleanup(paths, db, mirror, runner, parts, fixLoop, progress, searchDocs, profiles);
+  // Documentation is picked by language, framework and version (ADR 0017).
+  const searchDocs = new SearchDocs(docs, new DocScopeResolver(sources.frameworks(), sources.all()));
+  const findDocReference = new FindDocReference(docs, sources,
+    new WorkspaceStackDetector((message) => { progress.emit("docs", "info", message); }));
+  const cleanup = createCleanup(paths, db, mirror, runner, parts, fixLoop, progress, findDocReference, profiles);
   const migrations = new YamlMigrationCatalog(paths.migrations, paths.migrationSkills);
   const noise = loadNoiseRules(paths.noise);
   const archive = new FileDocArchive(paths.docs);
-  const chunker = new MarkdownChunker(noise.boilerplateHeadings);
+  const chunker = new MarkdownChunker(noise.boilerplateHeadings, sources.anchorStyles());
+  const pullDocs = new PullDocs(sources, approvals, new HttpDocFetcher(new UrlPolicy(sources.docHosts())), archive, docs, chunker);
   const crystallizeFolders = new CrystallizeFolders(paths.work, paths.migrationSkills);
   const proofProposer = new ProofProposer(proofs, requestApproval);
 
@@ -198,8 +206,9 @@ export function createApp(paths: AppPaths = appPaths(), options: AppOptions = {}
     requestApproval,
     decideApproval: new DecideApproval(approvals),
     requestDocs,
-    pullDocs: new PullDocs(sources, approvals, new HttpDocFetcher(new UrlPolicy(sources.docHosts())), archive, docs, chunker),
+    pullDocs,
     reindexDocs: new ReindexDocs(sources, archive, docs, chunker),
+    syncDocumentation: new SyncDocumentation(sources, docs, archive, requestApproval, pullDocs, chunker),
     searchDocs,
     hasDocs: (id: string) => docs.hasSource(id),
     requestClone: new RequestClone(sources, requestApproval),
@@ -239,7 +248,8 @@ export function createApp(paths: AppPaths = appPaths(), options: AppOptions = {}
  */
 function createCleanup(
   paths: AppPaths, db: PostgresDatabase, mirror: GitRepoMirror, host: ExecFileRunner,
-  parts: CleanupParts, fixLoop: SonarFixLoop, progress: ProgressHub, searchDocs: SearchDocs, profiles: FileProfileSource,
+  parts: CleanupParts, fixLoop: SonarFixLoop, progress: ProgressHub, findDocReference: FindDocReference,
+  profiles: FileProfileSource,
 ) {
   const policy = loadCleanupPolicy(paths.cleanupPolicy);
   const store = new PostgresCleanupStore(db);
@@ -257,7 +267,7 @@ function createCleanup(
     escalate: new EscalateBatch(store, git, parts.sandbox, measure, classifier, fixLoop, mirror, parts.gates, progress),
     skip: new SkipBatch(store, git, progress),
     finish: new FinishCleanup(folders, store, parts.gates, writer, fixLoop, git,
-      parts.publisher ?? new GhPullRequestPublisher(host), searchDocs, progress),
+      parts.publisher ?? new GhPullRequestPublisher(host), findDocReference, progress),
     ci: new CheckCi(store, git, parts.ci ?? new GhCiChecks(host), fixLoop, policy.maxTries, progress),
     status: new CleanupStatus(store),
   };

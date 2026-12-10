@@ -140,6 +140,22 @@ aisdlc lookup "Add a minimal API endpoint for orders"
 
 `approve`, `deny` and `reopen` ask for confirmation, and only run when a person is at an interactive terminal.
 
+### Documentation
+
+`config/sources.yaml` lists every documentation link. Downloaded pages live under
+`knowledge/docs/<framework>/<version>/<id>.md`; the search index in PostgreSQL is a cache of them. Keep both in step
+with the list:
+
+```bash
+aisdlc sync-documentation
+```
+
+With no arguments it only works on what is already downloaded: it splits the pages into sections again, with
+section anchors, and archives pages that only the index held. It never downloads. Name pages to download the missing
+ones: `aisdlc sync-documentation <id...>`, `--framework f [--version v]` or `--all`. At a terminal it asks once to
+approve them; an agent, or the MCP tool `sync_documentation`, can only request them. `--dry-run` shows what it would
+do. A pull request links a finding only to the docs of its own language and the repository's frameworks (ADR 0017).
+
 ### A repository you already pulled
 
 There is no need to clone it again. Run aisdlc from inside the folder, and `eval`, `migrate` and `cleanup analyze` use it

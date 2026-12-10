@@ -1,3 +1,4 @@
+import type { SyncResult } from "../../../application/interfaces/docs/SyncResult.js";
 import type { EvaluationOutcome } from "../../../application/interfaces/evaluation/EvaluationOutcome.js";
 import type { FindingWithCode } from "../../../application/interfaces/solution/FindingWithCode.js";
 import type { Approval } from "../../../domain/classes/approval/Approval.js";
@@ -67,6 +68,24 @@ export class TextRenderer {
   chunks(chunks: DocChunk[]): string {
     if (!chunks.length) return "no documentation found";
     return chunks.map((c) => `## ${c.heading} [${c.sourceId}] ${c.url}\n${c.content}`).join("\n\n");
+  }
+
+  /** What `sync-documentation` did; the approval ids are what a person approves with `aisdlc approve <id>`. */
+  sync(r: SyncResult): string {
+    const would = r.dryRun ? "would be " : "";
+    const lines = [
+      ...(r.dryRun ? ["Dry run: nothing was changed."] : []),
+      ...r.rechunked.map((p) => `${p.id}: ${would}split again into ${String(p.chunks)} sections`),
+      ...r.archivedFromCache.map((id) => `${id}: ${would}archived from the search index, not downloaded again`),
+      ...r.removedFromCache.map((id) => `${id}: not in config/sources.yaml, ${would}removed from the search index`),
+      ...r.downloaded.map((p) => `${p.id}: downloaded, ${String(p.chunks)} sections`),
+      ...r.missing.map((id) => `${id}: missing, would be requested for download`),
+      ...r.requested.map((p) => `${p.id}: missing, download requested as approval ${p.approvalId}; ` +
+        `a person runs: aisdlc approve ${p.approvalId}`),
+      ...r.unknown.map((id) => `${id}: not in config/sources.yaml`),
+      ...r.failed.map((f) => `${f.id}: failed: ${f.error}`),
+    ];
+    return lines.join("\n") || "Nothing to sync: no documentation is downloaded yet. Name ids, --framework or --all.";
   }
 
   locations(locations: CodeLocation[]): string {

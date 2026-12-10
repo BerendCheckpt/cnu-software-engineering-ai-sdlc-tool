@@ -8,12 +8,14 @@ import { PROOF_COMMANDS } from "./PROOF_COMMANDS.js";
 import { QUALITY_COMMANDS } from "./QUALITY_COMMANDS.js";
 import { REPO_COMMANDS } from "./REPO_COMMANDS.js";
 import { SOLUTION_COMMANDS } from "./SOLUTION_COMMANDS.js";
+import { SYNC_DOCUMENTATION_COMMANDS } from "./SYNC_DOCUMENTATION_COMMANDS.js";
 
 /** Every CLI command, in the order `usage` lists them. */
 export const COMMANDS: CliCommand[] = [
   ...SOLUTION_COMMANDS,
   ...APPROVAL_COMMANDS,
   ...DOCS_COMMANDS,
+  ...SYNC_DOCUMENTATION_COMMANDS,
   ...REPO_COMMANDS,
   ...CLEANUP_COMMANDS,
   ...MIGRATION_COMMANDS,

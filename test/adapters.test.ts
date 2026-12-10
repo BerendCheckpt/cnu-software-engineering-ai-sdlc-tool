@@ -12,7 +12,10 @@ import { PostgresDocStore } from "../src/infrastructure/classes/postgres/Postgre
 import { FrontDoor } from "../src/adapters/classes/frontdoor/FrontDoor.js";
 import { createMcpServer } from "../src/adapters/helpers/mcp/createMcpServer.js";
 import { EvaluationResult } from "../src/domain/classes/evaluation/EvaluationResult.js";
-import { defined, gitRepo, tempDir, testDatabase } from "./helpers.js";
+import { PullDocs } from "../src/application/classes/docs/PullDocs.js";
+import { MarkdownChunker } from "../src/domain/classes/docs/MarkdownChunker.js";
+import { dispatch } from "../src/adapters/helpers/cli/dispatch.js";
+import { defined, FakeFetcher, gitRepo, tempDir, testDatabase } from "./helpers.js";
 
 interface TextResult { content: { type: string; text: string }[]; isError?: boolean }
 
@@ -43,11 +46,11 @@ describe("adapters", () => {
   const call = async (name: string, args: Record<string, unknown>) =>
     (await client.callTool({ name, arguments: args })) as TextResult;
 
-  it("offers exactly eleven tools, and none that decides an approval or a proof", async () => {
+  it("offers exactly twelve tools, and none that decides an approval or a proof", async () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
       "check_plan", "find_proofs", "find_solutions", "propose_solution", "read_snippet", "request_approval", "revise_solution", "run_evaluations", "run_quality",
-      "search_code", "search_docs",
+      "search_code", "search_docs", "sync_documentation",
     ]);
     // Tool definitions are sent with every request; keep them short.
     expect(tools.every((t) => (t.description ?? "").length <= 120)).toBe(true);
@@ -68,6 +71,48 @@ describe("adapters", () => {
     const result = await call("request_approval", { kind: "download", target: "dotnet-10-sdk", reason: "need SDK notes" });
     expect(result.content[0]?.text).toMatch(/download dotnet-10-sdk \(pending\)/);
     expect(await app.approvals.pending()).toHaveLength(1);
+  });
+
+  it("lets a model sync the docs, but a missing page is only requested, never approved or downloaded", async () => {
+    const result = await call("sync_documentation", { ids: ["dotnet-10-sdk"] });
+    const approval = defined((await app.approvals.pending())[0], "pending approval");
+    expect(result.content[0]?.text).toBe(`dotnet-10-sdk: missing, download requested as approval ${approval.id}; ` +
+      `a person runs: aisdlc approve ${approval.id}`);
+    expect(approval).toMatchObject({ kind: "download", target: "dotnet-10-sdk", status: "pending" });
+    expect(await app.hasDocs("dotnet-10-sdk")).toBe(false);
+  });
+
+  it("searches the docs of one language only", async () => {
+    const docs = new PostgresDocStore(db);
+    for (const id of ["dotnet-11-libraries", "javascript-guide"]) {
+      const source = defined(app.sources.find(id), id);
+      await docs.replaceChunks(source, [{ sourceId: id, heading: "Regex", content: "regex backtracking", url: source.url }]);
+    }
+    const found = await call("search_docs", { query: "regex backtracking", language: "javascript" });
+    expect(found.content[0]?.text).toContain("[javascript-guide]");
+    expect(found.content[0]?.text).not.toContain("learn.microsoft.com");
+  });
+
+  it("syncs from the CLI: without a terminal only requests; at a terminal asks once, then approves and downloads", async () => {
+    const sync = (ask?: (q: string) => Promise<string>) =>
+      dispatch(app, "sync-documentation", { positionals: ["dotnet-10-sdk"], options: {} }, ask);
+    expect((await sync()).text).toMatch(/^dotnet-10-sdk: missing, download requested as approval \w+/);
+    expect(await app.approvals.pending()).toHaveLength(1);
+
+    const questions: string[] = [];
+    const no = await sync((q) => { questions.push(q); return Promise.resolve("n"); });
+    expect(no.text).toMatch(/download requested/);
+    expect(questions).toEqual(["Approve and download 1 pages from learn.microsoft.com? [y/N] "]);
+    expect(await app.approvals.pending()).toHaveLength(1);
+
+    const fetcher = new FakeFetcher("# SDK\n\nIntro.\n\n## Workloads\n\nText.");
+    const pullDocs = new PullDocs(app.sources, app.approvals, fetcher, new FileDocArchive(app.paths.docs), new PostgresDocStore(db),
+      new MarkdownChunker([], app.sources.anchorStyles()));
+    const yes = await dispatch({ ...app, pullDocs }, "sync-documentation",
+      { positionals: ["dotnet-10-sdk"], options: { by: "engineer" } }, () => Promise.resolve("y"));
+    expect(yes.text).toBe("dotnet-10-sdk: downloaded, 2 sections");
+    expect(fetcher.calls).toBe(1);
+    expect(await app.approvals.open()).toEqual([]);
   });
 
   it("tells a model to stop when a doc has no official source", async () => {

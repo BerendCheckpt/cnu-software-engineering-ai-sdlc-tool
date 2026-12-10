@@ -161,7 +161,8 @@ export class CleanupReportWriter implements ICleanupReportWriter {
             `${doc ? `[${escapeTableCell(doc.heading)}](${doc.url})` : "-"} |`;
         }),
         "",
-        ...(docs.size ? [] : ["No pulled official docs matched these rules. Pull them with `aisdlc docs request <id>`.", ""]),
+        ...(docs.size ? [] : ["No pulled documentation for this repository's languages and frameworks matched these rules " +
+          "closely enough. See `aisdlc sync-documentation`.", ""]),
       ] : []),
       ...(flagged.length ? [
         "Review these changes closely:",

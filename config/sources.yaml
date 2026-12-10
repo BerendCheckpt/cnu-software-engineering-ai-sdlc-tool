@@ -1,6 +1,9 @@
-# Official documentation the agent may use. Nothing here is downloaded until a human approves it:
+# Official documentation the agent may use. This file is the one list of documentation links (ADR 0017).
+# Nothing here is downloaded until a human approves it:
 #   aisdlc docs request <id>   ->  aisdlc approve <approval-id>
-# Downloaded pages are stored read-only under knowledge/docs/<framework>/<version>/<id>.md.
+#   aisdlc sync-documentation <id...> | --framework f | --all    (asks once at a terminal; an agent only requests)
+# Downloaded pages are stored read-only under knowledge/docs/<framework>/<version>/<id>.md; the search index in
+# PostgreSQL is a cache that `aisdlc sync-documentation` rebuilds from them.
 #
 # Entries marked "added:" were not in the original list; they are needed as the official source or target
 # documentation for a migration path in config/migrations.yaml. Review them.
@@ -15,6 +18,36 @@ allowedHosts:
   - vitest.dev
   - www.typescriptlang.org
   - developer.mozilla.org
+
+# How each allowed host turns a heading into its #id, so a link opens the section (ADR 0017). Checked against the
+# live pages on 2026-12-10. A host without a style gets links to the page only, never a guessed anchor.
+#   hyphen:     lower-case, punctuation removed, every space becomes "-"  ("System.Text.Json improvements" -> systemtextjson-improvements)
+#   underscore: lower-case, punctuation but dots removed, spaces become "_" ("Regular expressions" -> regular_expressions)
+anchorStyles:
+  learn.microsoft.com: hyphen
+  angular.dev: hyphen
+  v20.angular.dev: hyphen
+  v21.angular.dev: hyphen
+  xunit.net: hyphen
+  vitest.dev: hyphen
+  www.typescriptlang.org: hyphen
+  developer.mozilla.org: underscore
+
+# Which findings each framework's pages may be linked to (ADR 0017). A finding's language comes from its rule
+# (javascript:S5852), its scanner (roslyn) or its file's extension. A framework applies when it documents that
+# language and, with "requires", only when the repository uses that part (read from package.json and .csproj files).
+# With "versionFrom" its pages must match the repository's major version of that part; when that version is unknown,
+# and for frameworks without "versionFrom", only its latest version counts. Version "any" always counts.
+# Every source's framework must be listed here.
+frameworks:
+  csharp:     { languages: [csharp] }
+  dotnet:     { languages: [csharp], versionFrom: dotnet }
+  aspnetcore: { languages: [csharp], requires: aspnetcore, versionFrom: dotnet }
+  xunit:      { languages: [csharp], requires: xunit }
+  typescript: { languages: [typescript] }
+  javascript: { languages: [javascript, typescript] }
+  vitest:     { languages: [javascript, typescript], requires: vitest }
+  angular:    { languages: [typescript], requires: angular, versionFrom: angular }
 
 # Hosts a repository may be cloned from (https only, shallow, after approval).
 repositoryHosts:

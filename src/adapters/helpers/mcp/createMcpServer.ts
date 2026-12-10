@@ -39,13 +39,28 @@ export function createMcpServer(app: App, renderer = new TextRenderer(), quality
   }, ({ plan, language }) => run(async () => proofRenderer.check(await app.checkPlan.execute(plan, language))));
 
   server.registerTool("search_docs", {
-    description: "Search the local official documentation. Returns at most 5 sections.",
+    description: "Search the local official docs, by language and/or framework. Returns at most 5 sections.",
     inputSchema: {
       query: z.string().min(2).max(300),
+      language: z.string().max(20).optional(),
       framework: z.string().max(40).optional(),
       version: z.string().max(20).optional(),
     },
-  }, ({ query, framework, version }) => run(async () => renderer.chunks(await app.searchDocs.execute(query, framework, version))));
+  }, ({ query, language, framework, version }) => run(async () => renderer.chunks(await app.searchDocs.execute(query, {
+    ...(language ? { language } : {}), ...(framework ? { framework } : {}), ...(version ? { version } : {}),
+  }))));
+
+  // Request-only: missing pages wait for the engineer's `aisdlc approve` (ADR 0004); nothing here approves.
+  server.registerTool("sync_documentation", {
+    description: "Sync local docs with config/sources.yaml. Missing pages are only requested; the engineer approves.",
+    inputSchema: {
+      ids: z.array(z.string().max(100)).max(100).optional(),
+      framework: z.string().max(40).optional(),
+      version: z.string().max(20).optional(),
+    },
+  }, ({ ids, framework, version }) => run(async () => renderer.sync(await app.syncDocumentation.execute({
+    ...(ids ? { ids } : {}), ...(framework ? { framework } : {}), ...(version ? { version } : {}),
+  }))));
 
   server.registerTool("search_code", {
     description: "Search a mirrored repository for identifiers. Returns at most 5 lines.",

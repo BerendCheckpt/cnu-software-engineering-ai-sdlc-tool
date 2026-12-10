@@ -87,7 +87,7 @@ describe("PostgreSQL knowledge store (ADR 0016)", () => {
       { sourceId: DOTNET_10.id, heading: "Nullable references", content: "details", url: DOTNET_10.url },
     ]);
     expect((await docs.search(["nullable"], 5)).map((c) => c.heading)).toEqual(["Nullable references", "Intro"]);
-    expect(await docs.search(["nullable"], 5, "angular")).toEqual([]);
+    expect(await docs.search(["nullable"], 5, [{ framework: "angular" }])).toEqual([]);
     expect(await docs.hasSource(DOTNET_10.id)).toBe(true);
   });
 
