@@ -1,6 +1,6 @@
 # What a migration plan leaves out, so that its steps point at code that really changes.
-# Everything is compared case-insensitively. Docs that were downloaded before a change to boilerplateHeadings
-# or to the area headings keep their old sections until they are downloaded again.
+# Everything is compared case-insensitively. After a change to boilerplateHeadings or to the area headings, run
+# `aisdlc sync-documentation` to split the downloaded docs again; nothing is downloaded again.
 
 # Words every project of a stack contains: they match code whatever a doc section is about.
 # A plan lists the terms it found too common in its docs under "Ignored as too common"; copy them here to keep them out.
@@ -33,6 +33,8 @@ boilerplateHeadings:
   - Actively supported versions
   - Unsupported Angular versions
   - Before v9
+  # MDN's page footer ("Was this page helpful?").
+  - Help improve MDN
 
 # A section under one of these `##` areas becomes a step only when the repository shows it uses the area.
 # A marker with `*` is a file glob, anything else is a word searched in the code. An area not listed is not gated.

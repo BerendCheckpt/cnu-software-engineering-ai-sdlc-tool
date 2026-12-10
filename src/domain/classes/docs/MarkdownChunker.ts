@@ -1,6 +1,7 @@
 import type { DocChunk } from "../../interfaces/docs/DocChunk.js";
 import type { DocSource } from "../../interfaces/docs/DocSource.js";
 import type { AnchorStyle } from "../../types/docs/AnchorStyle.js";
+import { withoutLinks } from "../../helpers/docs/withoutLinks.js";
 import { HeadingAnchor } from "./HeadingAnchor.js";
 
 const MAX_HEADING_LEVEL = 3;
@@ -107,7 +108,8 @@ export class MarkdownChunker {
 
   /**
    * A `#`, `##` or `###` heading: the hashes, at least one space, then the title without trailing spaces and
-   * closing hashes. Plain string scanning, so a long line can never make it backtrack.
+   * closing hashes. A link in it keeps only its text, as MDN's headings link to themselves (`[Tools](#tools)`).
+   * Plain string scanning, so a long line can never make it backtrack.
    */
   private static heading(line: string): { level: number; title: string } | undefined {
     let level = 0;
@@ -115,7 +117,7 @@ export class MarkdownChunker {
     if (level === 0 || level > MAX_HEADING_LEVEL || !WHITESPACE.test(line[level] ?? "")) return undefined;
     let title = line.slice(level).trim();
     while (title.endsWith("#")) title = title.slice(0, -1);
-    title = title.trimEnd();
+    title = withoutLinks(title.trimEnd()).trim();
     return title ? { level, title } : undefined;
   }
 
