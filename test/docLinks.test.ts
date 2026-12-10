@@ -11,6 +11,7 @@ import type { DocSource } from "../src/domain/interfaces/docs/DocSource.js";
 import type { RepositoryStack } from "../src/domain/interfaces/docs/RepositoryStack.js";
 import { WorkspaceStackDetector } from "../src/infrastructure/classes/docs/WorkspaceStackDetector.js";
 import { YamlSourceCatalog } from "../src/infrastructure/classes/docs/YamlSourceCatalog.js";
+import { loadNoiseRules } from "../src/infrastructure/helpers/migration/loadNoiseRules.js";
 import { tempDir } from "./helpers.js";
 
 const finding = (rule: string, file = "src/a.ts", source = "sonar"): Finding =>
@@ -192,6 +193,19 @@ describe("section anchors", () => {
     expect(chunks.map((c) => c.heading)).toEqual(["Test runs", "Next"]);
     expect(chunks[0]?.content).toContain("# Stop the complete run after 90 seconds.");
     expect(chunks[1]?.url).toBe("https://learn.microsoft.com/a#next");
+  });
+
+  it("give a heading that links to itself, as on MDN, as plain text, and leave out MDN's footer", () => {
+    const mdn: DocSource = { id: "re", framework: "javascript", version: "latest",
+      url: "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Regular_expressions" };
+    const chunker = new MarkdownChunker(loadNoiseRules(path.resolve("config", "noise.yaml")).boilerplateHeadings,
+      { "developer.mozilla.org": "underscore" });
+    const page = "## [Writing a pattern](#writing_a_pattern)\n\nText.\n\n### [Escaping](#escaping)\n\nMore.\n\n" +
+      "## [Help improve MDN](#help_improve_mdn)\n\nWas this page helpful?";
+    expect(chunker.chunk(mdn, page).map((c) => [c.heading, c.url])).toEqual([
+      ["Writing a pattern", `${mdn.url}#writing_a_pattern`],
+      ["Writing a pattern › Escaping", `${mdn.url}#escaping`],
+    ]);
   });
 
   it("survive turning cached sections back into a page", () => {

@@ -1,3 +1,4 @@
+import { withoutLinks } from "../../helpers/docs/withoutLinks.js";
 import type { AnchorStyle } from "../../types/docs/AnchorStyle.js";
 
 /** A Markdown escape such as `\_` or `\<`: the character stays, the backslash goes. */
@@ -23,49 +24,11 @@ export class HeadingAnchor {
   constructor(private readonly style: AnchorStyle) {}
 
   static slug(title: string, style: AnchorStyle): string {
-    const text = HeadingAnchor.linkTitles(title).replace(ESCAPE, "$1").replaceAll("`", "").trim().toLowerCase();
+    // Only a link's title is part of the id.
+    const text = withoutLinks(title).replace(ESCAPE, "$1").replaceAll("`", "").trim().toLowerCase();
     return style === "hyphen"
       ? text.replace(NOT_HYPHEN_ID, "").replace(/[ \t]/g, "-")
       : text.replace(NOT_UNDERSCORE_ID, "").trim().replace(/[ \t]+/g, "_");
-  }
-
-  /**
-   * The text with each `[title](url)` replaced by its title: only the title is part of the id. A title or url ends at
-   * a line break. One pass: a `[` that does not start a link is skipped up to the `]`, `)` or line break that ended
-   * the attempt, since every `[` before that point would end there too. A regular expression retried from each `[`,
-   * which takes quadratic time on a heading full of brackets.
-   */
-  private static linkTitles(text: string): string {
-    let out = "";
-    let i = 0;
-    while (i < text.length) {
-      const open = text.indexOf("[", i);
-      if (open < 0) break;
-      const close = HeadingAnchor.endOf(text, open + 1, "]");
-      // No `]` and no line break left: no link can start from here on.
-      if (close < 0) break;
-      let stop = close;
-      if (text[close] === "]" && text[close + 1] === "(") {
-        const end = HeadingAnchor.endOf(text, close + 2, ")");
-        // No `)` and no line break left: no link can end from here on.
-        if (end < 0) break;
-        if (text[end] === ")") {
-          out += text.slice(i, open) + text.slice(open + 1, close);
-          i = end + 1;
-          continue;
-        }
-        stop = end;
-      }
-      out += text.slice(i, stop + 1);
-      i = stop + 1;
-    }
-    return out + text.slice(i);
-  }
-
-  /** The index of `char` or of the first line break from `from` on, whichever comes first; -1 when neither does. */
-  private static endOf(text: string, from: number, char: string): number {
-    for (let i = from; i < text.length; i++) if (text[i] === char || text[i] === "\n") return i;
-    return -1;
   }
 
   /** The id of the next heading on the page, numbered when the same id came before. */
