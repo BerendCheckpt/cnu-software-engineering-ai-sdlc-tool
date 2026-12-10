@@ -137,3 +137,5 @@ sources:
   - { id: typescript-migrating-from-js, framework: typescript, version: latest, url: https://www.typescriptlang.org/docs/handbook/migrating-from-javascript.html }
   - { id: typescript-handbook, framework: typescript, version: latest, url: https://www.typescriptlang.org/docs/handbook/intro.html }
   - { id: javascript-guide, framework: javascript, version: latest, url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide }
+  # added: regular expressions, for SonarQube's regex rules such as javascript:S5852 (answered 200 on 2026-12-10)
+  - { id: javascript-regular-expressions, framework: javascript, version: latest, url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Regular_expressions }
