@@ -5,12 +5,16 @@ import type { IProcessRunner } from "../../../ports/interfaces/process/IProcessR
 import type { IWorkspaceSnapshot } from "../../../ports/interfaces/workspace/IWorkspaceSnapshot.js";
 import { errorMessage } from "../../../shared/helpers/errors/errorMessage.js";
 import { toolFailure } from "../../../shared/helpers/process/toolFailure.js";
+import { coverageReportPaths } from "../../helpers/evaluation/coverageReportPaths.js";
+import { readSonarProperties } from "../../helpers/evaluation/readSonarProperties.js";
 import { removeTree } from "../../helpers/workspace/removeTree.js";
 
 /**
  * The working tree as git sees it, uncommitted changes included: tracked files plus new files that are not ignored.
  * Ignored files (node_modules, bin, obj, .env, .venv) and the .git folder stay behind, so the checks restore their
- * own packages for Linux and never see a secret the repository ignores. The repository itself is only read.
+ * own packages for Linux and never see a secret the repository ignores. The one exception: the coverage reports the
+ * repository's own `sonar-project.properties` names are copied even when git ignores them, because they are
+ * generated, so a repository often ignores them, and SonarQube needs them. The repository itself is only read.
  */
 export class GitWorkingTreeSnapshot implements IWorkspaceSnapshot {
   constructor(private readonly host: IProcessRunner) {}
@@ -22,10 +26,12 @@ export class GitWorkingTreeSnapshot implements IWorkspaceSnapshot {
         toolFailure("git ls-files", listed.stderr));
     }
     mkdirSync(target, { recursive: true });
-    for (const file of new Set(listed.stdout.split("\0").filter(Boolean))) {
+    const files = new Set(listed.stdout.split("\0").filter(Boolean));
+    for (const report of coverageReportPaths(readSonarProperties(repository))) files.add(report);
+    for (const file of files) {
       const from = path.join(repository, file);
-      // Listed but deleted in the working tree, or a link: the working tree is what gets checked.
-      if (!existsSync(from) || lstatSync(from).isSymbolicLink()) continue;
+      // Listed but deleted in the working tree, a report not written yet, or a link: the working tree is what gets checked.
+      if (!existsSync(from) || !lstatSync(from).isFile()) continue;
       const to = path.join(target, file);
       mkdirSync(path.dirname(to), { recursive: true });
       copyFileSync(from, to);
