@@ -22,6 +22,7 @@ import { ExecFileRunner } from "../src/infrastructure/classes/process/ExecFileRu
 import { ContainerQualityRunFactory } from "../src/infrastructure/classes/quality/ContainerQualityRunFactory.js";
 import { FileProfileSource } from "../src/infrastructure/classes/quality/FileProfileSource.js";
 import { GitWorkingTreeSnapshot } from "../src/infrastructure/classes/workspace/GitWorkingTreeSnapshot.js";
+import { coverageReportPaths } from "../src/infrastructure/helpers/evaluation/coverageReportPaths.js";
 import { loadQualityPolicy } from "../src/infrastructure/helpers/quality/loadQualityPolicy.js";
 import { removeTree } from "../src/infrastructure/helpers/workspace/removeTree.js";
 import type { IFindingSource } from "../src/ports/interfaces/cleanup/IFindingSource.js";
@@ -334,6 +335,50 @@ describe("GitWorkingTreeSnapshot", () => {
 
   it("refuses a folder that is not a git repository", async () => {
     await expect(snapshot.copy(tempDir(), path.join(tempDir(), "copy"))).rejects.toThrow(/not a git repository/);
+  });
+
+  it("copies the coverage reports sonar-project.properties names, even when git ignores them", async () => {
+    const root = tempDir();
+    const repo = gitRepo(root, "shop", {
+      ".gitignore": "lcov.info\ncoverage.xml\nreports/\n.env\n",
+      "sonar-project.properties": [
+        "sonar.javascript.lcov.reportPaths=lcov.info",
+        "sonar.python.coverage.reportPaths=coverage.xml, reports\\py.xml ,missing.xml",
+        "sonar.cs.opencover.reportsPaths=**/coverage.opencover.xml",
+        "sonar.coverageReportPaths=../outside.xml",
+        "sonar.sources=.env",
+      ].join("\n"),
+    });
+    for (const file of ["lcov.info", "coverage.xml", "reports/py.xml", "reports/other.xml", ".env"]) {
+      mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
+      writeFileSync(path.join(repo, file), `${file}\n`);
+    }
+    writeFileSync(path.join(root, "outside.xml"), "outside\n");
+
+    const target = path.join(tempDir(), "copy");
+    await snapshot.copy(repo, target);
+    for (const copied of ["lcov.info", "coverage.xml", "reports/py.xml"]) {
+      expect(readFileSync(path.join(target, copied), "utf8")).toBe(`${copied}\n`);
+    }
+    for (const left of [".env", "reports/other.xml", "missing.xml", "outside.xml", path.join("..", "outside.xml")]) {
+      expect(existsSync(path.join(target, left))).toBe(false);
+    }
+  });
+});
+
+describe("coverageReportPaths", () => {
+  it("takes the plain paths of every coverage report setting, and nothing else", () => {
+    const properties = new Map([
+      ["sonar.javascript.lcov.reportPaths", "lcov.info"],
+      ["SONAR.PYTHON.COVERAGE.REPORTPATHS", "coverage.xml,./lcov.info, sub\\cov.xml"],
+      ["sonar.coverage.jacoco.xmlReportPaths", "build/jacoco.xml"],
+      ["sonar.cs.opencover.reportsPaths", "**/coverage.opencover.xml"],
+      ["sonar.go.coverage.reportPaths", "/abs/cover.out,C:\\abs\\cover.out,../up.out,."],
+      ["sonar.eslint.reportPaths", "eslint.json"],
+      ["sonar.sources", "src"],
+    ]);
+    expect(coverageReportPaths(properties)).toEqual(["lcov.info", "coverage.xml", "sub/cov.xml", "build/jacoco.xml"]);
+    expect(coverageReportPaths(new Map())).toEqual([]);
   });
 });
 

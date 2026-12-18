@@ -35,7 +35,10 @@ standalone Claude Code skill, inside migrations and clean-ups, and in the CLI.
   - ESLint and ruff findings are always HIGH in code, so they can never be left out.
 - **Isolation:** the working tree, uncommitted changes included, is copied by `git ls-files --cached --others
   --exclude-standard` (ignored files and `.git` stay behind), packages are restored in that copy, every tool runs in
-  a container (ADR 0008), and the copy is removed afterwards. The repository itself is never written.
+  a container (ADR 0008), and the copy is removed afterwards. The repository itself is never written. One exception
+  (2026-12-18): the coverage reports the repository's own `sonar-project.properties` names (plain paths inside the
+  repository) are copied even when git ignores them, so SonarQube gets the coverage of a repository that ignores its
+  generated reports.
 - **Runners:** ESLint uses the existing Node 24 runner, the Node the repositories' own Angular builds support (issue
   #22 tracks choosing Node per repository). A new Debian runner `aisdlc/python:1` holds Python 3.13, uv, ruff and
   mypy at pinned versions. `dotnet11` (the Ubuntu-based .NET 11 SDK image) joins `dotnet9` and `dotnet10`.
