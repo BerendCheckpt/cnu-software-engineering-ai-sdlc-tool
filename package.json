@@ -22,7 +22,7 @@
     "gateway": "node dist/adapters/gateway/main.js"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "1.32.2",
+    "@modelcontextprotocol/sdk": "1.32.3",
     "pg": "8.23.1",
     "turndown": "7.2.5",
     "yaml": "2.9.1",
